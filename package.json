@@ -1,0 +1,83 @@
+{
+  "name": "dcs-better-camera",
+  "version": "1.0.0",
+  "description": "ChasePlane-style camera management system for DCS World",
+  "main": "dist-main/main/index.js",
+  "build": {
+    "appId": "com.dcsbettercamera.app",
+    "productName": "DCS Better Camera",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist-main/**/*",
+      "dist-renderer/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "extraResources": [
+      "assets",
+      "lua"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    }
+  },
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:main": "tsc -p tsconfig.main.json",
+    "watch:main": "tsc -p tsconfig.main.json -w",
+    "dev": "concurrently -k \"npm run dev:renderer\" \"npm run watch:main\" \"wait-on tcp:127.0.0.1:5173 dist-main/main/index.js && node scripts/dev-electron.js\"",
+    "build": "npm run build:main && vite build",
+    "dist": "npm run build && electron-builder --win",
+    "start": "npm run build && electron .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "koffi": "^2.9.2",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@tailwindcss/vite": "^4.0.0",
+    "concurrently": "^9.1.0",
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8",
+    "wait-on": "^8.0.1"
+  }
+}

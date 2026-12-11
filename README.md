@@ -87,31 +87,18 @@ All effects are subtle by default, tunable from **0% to 200%** in **Settings →
 
 ## Installation & Getting Started
 
-### Prerequisites
-- **Windows 10 / 11** *(uses Win32 low-level hooks and `winmm` via `koffi`)*
-- **Node.js 18+** (with `npm`)
+### Requirements
+- **Windows 10 / 11** *(uses Win32 low-level hooks and `winmm` for keyboard, mouse & HOTAS support)*
 - **DCS World** — Set **Full Screen** to **unchecked** (Borderless / Windowed) in DCS Display Settings (`options.lua`: `["fullScreen"] = false`) so the `Alt+O` overlay can render on top of DCS.
 
-### 1. Clone & Install Dependencies
-```bash
-git clone <your-repo-url>
-cd "DCS Better Camera"
-npm install
-```
+### 1. Download & Install
+1. Go to the **Releases** page and download **`DCS Better Camera Setup 1.0.0.exe`**.
+   *(Or grab the standalone portable `.exe` if you prefer not to install.)*
+2. Run the installer and follow the prompts.
+   *(Because the release is unsigned, Windows SmartScreen may show a prompt — click **More info → Run anyway**.)*
+3. Launch **DCS Better Camera**.
 
-### 2. Run the App
-**Development mode** (Vite dev server + TypeScript watcher + Electron):
-```bash
-npm run dev
-```
-*(Note: If you edit files under `src/main/` while `npm run dev` is running, restart `npm run dev` so Electron reloads `dist-main/`.)*
-
-**Production build & start:**
-```bash
-npm run start
-```
-
-### 3. Complete the First-Time Setup Wizard
+### 2. Complete the First-Time Setup Wizard
 On first launch, the **First-Time Setup** window opens automatically in the taskbar:
 1. **DCS Folder:** Confirm your auto-detected `Saved Games\DCS` (or `.openbeta` / custom variant) folder, or click **Browse...**.
 2. **Scripts & Range:**
@@ -162,7 +149,16 @@ Click **Share / Import** on the **Cameras** page:
 
 ---
 
-## Scripts & Packaging
+## Building from Source (Developers)
+
+Requires **Node.js 18+**:
+
+```bash
+git clone <your-repo-url>
+cd "DCS Better Camera"
+npm install
+npm run dev
+```
 
 | Command | Purpose |
 | --- | --- |

@@ -73,7 +73,7 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
       exportOptions
     );
     setExportFeedback(
-      `Copied share code to clipboard (${code.length} chars) — paste anywhere to share!`
+      `Copied share code to clipboard (${code.length} chars) — paste anywhere to share`
     );
   };
 
@@ -84,7 +84,7 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
       exportOptions
     );
     if (res.saved) {
-      setExportFeedback(`Saved ${res.fileName ?? 'profile file'}.`);
+      setExportFeedback(`Saved ${res.fileName ?? 'profile file'}`);
     }
   };
 
@@ -102,7 +102,7 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
       setIncludeBindingsImport(false);
     } else {
       setPreview(null);
-      setImportError(res.error ?? 'Invalid profile format.');
+      setImportError(res.error ?? 'Invalid profile format');
     }
   };
 
@@ -131,7 +131,7 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
       setIncludeBindingsImport(false);
     } else {
       setPreview(null);
-      setImportError(res.error ?? 'Clipboard does not contain a valid profile.');
+      setImportError(res.error ?? 'Clipboard does not contain a valid profile');
     }
   };
 
@@ -152,7 +152,7 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
       onImported(result);
       onClose();
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Failed to import profile.');
+      setImportError(err instanceof Error ? err.message : 'Failed to import profile');
     } finally {
       setBusy(false);
     }
@@ -167,96 +167,96 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[#0F1522] border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full max-w-lg bg-[#19191B] border border-[#EDEDED]/[0.12] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <div className="px-4 py-3 bg-[#0F0F10] border-b border-[#EDEDED]/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Share2 className="w-4 h-4 text-sky-400" />
-            <h2 className="text-sm font-semibold text-slate-100">
-              Share & Import Camera Profiles
+            <Share2 className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+            <h2 className="text-sm font-medium text-[#EDEDED]">
+              Share and import camera profiles
             </h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
+            className="p-1.5 rounded-[6px] text-[#85858B] hover:text-[#EDEDED] hover:bg-[#232325] transition-colors duration-150 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Mode Tabs */}
         <div className="px-4 pt-3">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08]">
             <button
               onClick={() => setTab('export')}
-              className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+              className={`flex items-center justify-center gap-2 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors duration-150 ${
                 tab === 'export'
-                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-[#232325] text-[#EDEDED]'
+                  : 'text-[#85858B] hover:text-[#EDEDED]'
               }`}
             >
-              <Download className="w-3.5 h-3.5" />
-              Share / Export
+              <Download className="w-4 h-4" strokeWidth={1.5} />
+              Share / export
             </button>
             <button
               onClick={() => setTab('import')}
-              className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+              className={`flex items-center justify-center gap-2 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors duration-150 ${
                 tab === 'import'
-                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-[#232325] text-[#EDEDED]'
+                  : 'text-[#85858B] hover:text-[#EDEDED]'
               }`}
             >
-              <Upload className="w-3.5 h-3.5" />
-              Import Views
+              <Upload className="w-4 h-4" strokeWidth={1.5} />
+              Import views
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="p-4 overflow-y-auto space-y-3.5 text-xs">
+        <div className="p-4 overflow-y-auto space-y-4 text-xs">
           {tab === 'export' ? (
             <>
-              <div className="p-3 rounded-xl bg-[#121826] border border-slate-800 flex items-center justify-between">
+              <div className="p-3 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] flex items-center justify-between">
                 <div>
-                  <div className="text-slate-100 font-semibold">
+                  <div className="text-[#EDEDED] font-medium">
                     {activeProfile.displayName}
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {internalCount} internal · {externalCount} external views
+                  <div className="text-[11px] font-mono-tabular text-[#85858B] mt-0.5">
+                    {internalCount} internal / {externalCount} external views
                   </div>
                 </div>
-                <span className="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                <span className="font-mono-tabular text-[11px] px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6]">
                   {activeProfile.aircraftId}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-[#A1A1A6] mb-1">
                     Author (optional)
                   </label>
                   <input
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
-                    placeholder="Your callsign"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500/60"
+                    placeholder="Callsign"
+                    className="w-full px-3 py-1.5 rounded-lg bg-[#141415] border border-[#EDEDED]/[0.08] text-[#EDEDED] placeholder-[#85858B] focus:outline-none focus:border-[#EDEDED]/[0.24]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label className="block text-[11px] text-[#A1A1A6] mb-1">
                     Note (optional)
                   </label>
                   <input
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="e.g. Wide HUD + 6DOF pack"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500/60"
+                    placeholder="Wide HUD + 6DOF pack"
+                    className="w-full px-3 py-1.5 rounded-lg bg-[#141415] border border-[#EDEDED]/[0.08] text-[#EDEDED] placeholder-[#85858B] focus:outline-none focus:border-[#EDEDED]/[0.24]"
                   />
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#121826] border border-slate-800 cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeBindingsExport}
@@ -264,35 +264,35 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
                   className="mt-0.5 accent-sky-400 cursor-pointer"
                 />
                 <div>
-                  <div className="text-slate-200 font-medium">
-                    Include preset keybinds & HOTAS bindings
+                  <div className="text-[#EDEDED] font-medium">
+                    Include preset keybinds and HOTAS bindings
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-[#85858B]">
                     Leave off when sharing online so other pilots keep their own bindings.
                   </div>
                 </div>
               </label>
 
               {exportFeedback && (
-                <div className="px-3 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 shrink-0" />
+                <div className="px-3 py-2 rounded-lg bg-[#4CC38A]/10 border border-[#4CC38A]/25 text-[#4CC38A] flex items-center gap-2">
+                  <Check className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                   <span>{exportFeedback}</span>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <div className="grid grid-cols-2 gap-3 pt-1">
                 <button
                   onClick={handleCopyCode}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold cursor-pointer"
+                  className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition-colors duration-150 cursor-pointer"
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  Copy Share Code
+                  <Copy className="w-4 h-4" strokeWidth={1.5} />
+                  Copy share code
                 </button>
                 <button
                   onClick={handleSaveFile}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#121826] hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium cursor-pointer"
+                  className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-[#EDEDED] font-medium transition-colors duration-150 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <Download className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
                   Save .dcs-cam.json
                 </button>
               </div>
@@ -302,17 +302,17 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={handlePickFile}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#121826] hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-[#EDEDED] font-medium transition-colors duration-150 cursor-pointer"
                 >
-                  <FileUp className="w-3.5 h-3.5 text-sky-400" />
-                  Open Profile File...
+                  <FileUp className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+                  Open profile file
                 </button>
                 <button
                   onClick={handlePasteClipboard}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#121826] hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-[#EDEDED] font-medium transition-colors duration-150 cursor-pointer"
                 >
-                  <ClipboardPaste className="w-3.5 h-3.5 text-amber-400" />
-                  Paste from Clipboard
+                  <ClipboardPaste className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+                  Paste from clipboard
                 </button>
               </div>
 
@@ -321,50 +321,51 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
                   rows={3}
                   value={rawInput}
                   onChange={(e) => loadPreviewFromText(e.target.value)}
-                  placeholder="Or paste a DCSBC1:... share code or profile JSON here..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono-tabular text-[11px] text-slate-300 focus:outline-none focus:border-sky-500/60 resize-none"
+                  placeholder="Paste DCSBC1: share code or profile JSON"
+                  className="w-full px-3 py-2 rounded-lg bg-[#141415] border border-[#EDEDED]/[0.08] font-mono-tabular text-[11px] text-[#EDEDED] placeholder-[#85858B] focus:outline-none focus:border-[#EDEDED]/[0.24] resize-none"
                 />
               </div>
 
               {importError && (
-                <div className="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-200">
+                <div className="px-3 py-2 rounded-lg bg-[#E5484D]/10 border border-[#E5484D]/25 text-[#E5484D]">
                   {importError}
                 </div>
               )}
 
               {preview && (
-                <div className="p-3 rounded-xl bg-[#121826] border border-slate-700/80 space-y-3">
+                <div className="p-3 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.1] space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-slate-100 font-semibold">
+                      <div className="text-[#EDEDED] font-medium">
                         {preview.displayName}
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        {preview.internalCount} internal · {preview.externalCount} external
+                      <div className="text-[11px] font-mono-tabular text-[#85858B]">
+                        {preview.internalCount} internal / {preview.externalCount} external
                         {preview.author ? ` · by ${preview.author}` : ''}
                       </div>
                       {preview.notes && (
-                        <div className="text-[11px] text-slate-400 italic mt-0.5">
+                        <div className="text-[11px] text-[#A1A1A6] mt-1">
                           “{preview.notes}”
                         </div>
                       )}
                     </div>
-                    <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 shrink-0">
+                    <span className="font-mono-tabular text-[11px] px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] shrink-0">
                       {preview.aircraftId}
                     </span>
                   </div>
 
-                  {/* Preview pill list */}
+                  {/* Preview view tags */}
                   <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
                     {preview.presetNames.map((p, idx) => (
                       <span
                         key={`${p.name}-${idx}`}
-                        className={`px-2 py-0.5 rounded-md text-[10px] border ${
-                          p.mode === 'internal'
-                            ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
-                            : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                        }`}
+                        className="px-2 py-0.5 rounded-[4px] text-[11px] border bg-[#232325] border-[#EDEDED]/[0.08] text-[#EDEDED] flex items-center gap-1.5"
                       >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            p.mode === 'internal' ? 'bg-sky-400' : 'bg-amber-400'
+                          }`}
+                        />
                         {p.name}
                       </span>
                     ))}
@@ -372,15 +373,15 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
 
                   {/* Target Aircraft */}
                   {targetDiffers && (
-                    <div className="space-y-1 pt-1 border-t border-slate-800">
-                      <div className="text-[11px] text-slate-400">Import into</div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                    <div className="space-y-1 pt-2 border-t border-[#EDEDED]/[0.08]">
+                      <div className="text-[11px] text-[#A1A1A6]">Import into</div>
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           onClick={() => setTargetMode('source')}
                           className={`py-1.5 px-2 rounded-lg text-[11px] border cursor-pointer truncate ${
                             targetMode === 'source'
-                              ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
-                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                              ? 'bg-[#232325] border-sky-400/50 text-[#EDEDED]'
+                              : 'bg-[#19191B] border-[#EDEDED]/[0.08] text-[#85858B]'
                           }`}
                         >
                           {preview.displayName}
@@ -389,8 +390,8 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
                           onClick={() => setTargetMode('current')}
                           className={`py-1.5 px-2 rounded-lg text-[11px] border cursor-pointer truncate ${
                             targetMode === 'current'
-                              ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
-                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                              ? 'bg-[#232325] border-sky-400/50 text-[#EDEDED]'
+                              : 'bg-[#19191B] border-[#EDEDED]/[0.08] text-[#85858B]'
                           }`}
                         >
                           Current ({activeProfile.displayName})
@@ -400,32 +401,32 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
                   )}
 
                   {/* Strategy */}
-                  <div className="space-y-1 pt-1 border-t border-slate-800">
-                    <div className="text-[11px] text-slate-400">Import mode</div>
-                    <div className="grid grid-cols-2 gap-1.5">
+                  <div className="space-y-1 pt-2 border-t border-[#EDEDED]/[0.08]">
+                    <div className="text-[11px] text-[#A1A1A6]">Import mode</div>
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         onClick={() => setStrategy('merge')}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] border cursor-pointer text-left ${
+                        className={`py-2 px-3 rounded-lg text-[11px] border cursor-pointer text-left ${
                           strategy === 'merge'
-                            ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
-                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                            ? 'bg-[#232325] border-sky-400/50 text-[#EDEDED]'
+                            : 'bg-[#19191B] border-[#EDEDED]/[0.08] text-[#85858B]'
                         }`}
                       >
                         <div className="font-medium">Merge views</div>
-                        <div className="text-[10px] text-slate-500">
-                          Keep yours & add/update
+                        <div className="text-[11px] text-[#85858B]">
+                          Keep yours and add or update
                         </div>
                       </button>
                       <button
                         onClick={() => setStrategy('replace')}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] border cursor-pointer text-left ${
+                        className={`py-2 px-3 rounded-lg text-[11px] border cursor-pointer text-left ${
                           strategy === 'replace'
-                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                            ? 'bg-[#232325] border-amber-400/50 text-[#EDEDED]'
+                            : 'bg-[#19191B] border-[#EDEDED]/[0.08] text-[#85858B]'
                         }`}
                       >
                         <div className="font-medium">Replace profile</div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[11px] text-[#85858B]">
                           Overwrite existing views
                         </div>
                       </button>
@@ -433,7 +434,7 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
                   </div>
 
                   {preview.bindingsCount > 0 && (
-                    <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
+                    <label className="flex items-center gap-2 text-[11px] text-[#A1A1A6] cursor-pointer pt-1">
                       <input
                         type="checkbox"
                         checked={includeBindingsImport}
@@ -449,9 +450,11 @@ export const ShareProfileModal: React.FC<ShareProfileModalProps> = ({
                   <button
                     disabled={busy}
                     onClick={handleApplyImport}
-                    className="w-full py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold cursor-pointer disabled:opacity-50"
+                    className="w-full py-2 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                   >
-                    Import {preview.presetCount} Views
+                    {busy
+                      ? 'Importing'
+                      : `Import ${preview.presetCount} view${preview.presetCount === 1 ? '' : 's'}`}
                   </button>
                 </div>
               )}

@@ -1,5 +1,6 @@
 import { parentPort } from 'worker_threads';
 import path from 'path';
+import { SmartMouseButton, SmartMouseSwitchGate } from './smartMouseGate';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const koffi = require('koffi');
@@ -43,6 +44,8 @@ interface WorkerConfig {
   wheelZoomEnabled: boolean;
   onlyWhenDcsFocused: boolean;
   nativeViewPaused: boolean;
+  mouseLookButton: SmartMouseButton | null;
+  mouseLookDeadzonePx: number;
   suppressedKeys: SuppressedKeyCombo[];
   suppressedMouse: SuppressedMouseCombo[];
 }
@@ -52,8 +55,24 @@ let config: WorkerConfig = {
   wheelZoomEnabled: true,
   onlyWhenDcsFocused: true,
   nativeViewPaused: false,
+  mouseLookButton: 'right',
+  mouseLookDeadzonePx: 8,
   suppressedKeys: [],
   suppressedMouse: [],
+};
+
+const SYNTHETIC_MOUSE_TAG = 0x44435342;
+const INPUT_MOUSE = 0;
+const smartMouseGate = new SmartMouseSwitchGate();
+
+const MOUSE_EVENT_MAP: Record<
+  SmartMouseButton,
+  { down: number; up: number; mouseData: number }
+> = {
+  right: { down: 0x0008, up: 0x0010, mouseData: 0 },
+  middle: { down: 0x0020, up: 0x0040, mouseData: 0 },
+  x1: { down: 0x0080, up: 0x0100, mouseData: 0x0001 },
+  x2: { down: 0x0080, up: 0x0100, mouseData: 0x0002 },
 };
 
 const heldWorkerVks = new Set<number>();
@@ -68,6 +87,11 @@ let lastMousePt: { x: number; y: number } | null = null;
 const user32 = koffi.load('user32.dll');
 const kernel32 = koffi.load('kernel32.dll');
 const winmm = koffi.load('winmm.dll');
+const advapi32 = koffi.load('advapi32.dll');
+
+const HKEY_CURRENT_USER = -0x7fffffff; // (LONG)0x80000001 sign-extended for 64-bit HKEY
+const HKEY_LOCAL_MACHINE = -0x7ffffffe; // (LONG)0x80000002 sign-extended for 64-bit HKEY
+const RRF_RT_REG_SZ = 0x00000002;
 
 const POINT = koffi.struct('POINT', {
   x: 'int32',
@@ -88,6 +112,20 @@ const MSLLHOOKSTRUCT = koffi.struct('MSLLHOOKSTRUCT', {
   flags: 'uint32',
   time: 'uint32',
   dwExtraInfo: 'uintptr_t',
+});
+
+const MOUSEINPUT = koffi.struct('MOUSEINPUT', {
+  dx: 'int32',
+  dy: 'int32',
+  mouseData: 'uint32',
+  dwFlags: 'uint32',
+  time: 'uint32',
+  dwExtraInfo: 'uintptr_t',
+});
+
+const INPUT = koffi.struct('INPUT', {
+  type: 'uint32',
+  mi: MOUSEINPUT,
 });
 
 const MSG = koffi.struct('MSG', {
@@ -196,6 +234,12 @@ const DispatchMessageW = user32.func(
   'intptr_t',
   [koffi.pointer(MSG)]
 );
+const SendInput = user32.func(
+  '__stdcall',
+  'SendInput',
+  'uint32',
+  ['uint32', koffi.pointer(INPUT), 'int']
+);
 
 const GetForegroundWindow = user32.func(
   '__stdcall',
@@ -254,6 +298,20 @@ const joyGetDevCapsW = winmm.func(
   'joyGetDevCapsW',
   'uint32',
   ['uintptr_t', koffi.out(koffi.pointer(JOYCAPSW)), 'uint32']
+);
+const RegGetValueW = advapi32.func(
+  '__stdcall',
+  'RegGetValueW',
+  'uint32',
+  [
+    'intptr_t',
+    'str16',
+    'str16',
+    'uint32',
+    'void*',
+    koffi.out('uint16*'),
+    koffi.inout('uint32*'),
+  ]
 );
 
 let kbHookHandle: unknown = null;
@@ -355,19 +413,98 @@ const kbCallback = koffi.register(
   HOOKPROC_PTR
 );
 
+function sendSyntheticMouse(
+  button: SmartMouseButton,
+  mode: 'down' | 'up' | 'click'
+): void {
+  const spec = MOUSE_EVENT_MAP[button];
+  const makeInput = (dwFlags: number) => ({
+    type: INPUT_MOUSE,
+    mi: {
+      dx: 0,
+      dy: 0,
+      mouseData: spec.mouseData,
+      dwFlags,
+      time: 0,
+      dwExtraInfo: SYNTHETIC_MOUSE_TAG,
+    },
+  });
+
+  if (mode === 'click') {
+    SendInput(
+      2,
+      [makeInput(spec.down), makeInput(spec.up)],
+      koffi.sizeof(INPUT)
+    );
+  } else {
+    SendInput(
+      1,
+      [makeInput(mode === 'down' ? spec.down : spec.up), makeInput(0)],
+      koffi.sizeof(INPUT)
+    );
+  }
+}
+
+function abortSmartMouseSafely(): void {
+  const releaseBtn = smartMouseGate.abort();
+  if (releaseBtn) {
+    suppressedHeldMouse.delete(releaseBtn);
+    sendSyntheticMouse(releaseBtn, 'up');
+  }
+}
+
+function handleMouseButtonEvent(btn: SmartMouseButton, isDown: boolean): boolean {
+  if (isDown) {
+    parentPort?.postMessage({ type: 'mouse_down', button: btn });
+    const suppress = shouldSuppressMouseButton(btn, true, false);
+    if (
+      suppress &&
+      config.mouseLookButton === btn &&
+      (config.mouseLookDeadzonePx ?? 0) > 0
+    ) {
+      smartMouseGate.beginPress(btn, Date.now());
+      return true;
+    }
+    return suppress;
+  }
+
+  if (smartMouseGate.getActiveButton() === btn) {
+    const action = smartMouseGate.endPress(btn);
+    suppressedHeldMouse.delete(btn);
+    parentPort?.postMessage({ type: 'mouse_up', button: btn });
+    if (action === 'click') {
+      sendSyntheticMouse(btn, 'click');
+    } else if (action === 'release') {
+      sendSyntheticMouse(btn, 'up');
+    }
+    return true;
+  }
+
+  parentPort?.postMessage({ type: 'mouse_up', button: btn });
+  return shouldSuppressMouseButton(btn, false, true);
+}
+
 const mouseCallback = koffi.register(
   (nCode: number, wParam: number, lParam: unknown) => {
     if (nCode >= 0 && lParam) {
       const data = koffi.decode(lParam, MSLLHOOKSTRUCT) as {
         pt: { x: number; y: number };
         mouseData: number;
+        dwExtraInfo: number | bigint;
       };
+
+      if (Number(data.dwExtraInfo) === SYNTHETIC_MOUSE_TAG) {
+        return CallNextHookEx(mouseHookHandle, nCode, wParam, lParam);
+      }
 
       if (wParam === WM_MOUSEMOVE) {
         if (lastMousePt) {
           const dx = data.pt.x - lastMousePt.x;
           const dy = data.pt.y - lastMousePt.y;
           if (dx !== 0 || dy !== 0) {
+            if (smartMouseGate.isActive()) {
+              smartMouseGate.feedMove(dx, dy, config.mouseLookDeadzonePx ?? 8);
+            }
             parentPort?.postMessage({ type: 'mouse_move', dx, dy });
           }
         }
@@ -381,35 +518,18 @@ const mouseCallback = koffi.register(
           }
         }
       } else if (wParam === WM_MBUTTONDOWN || wParam === WM_MBUTTONUP) {
-        const isDown = wParam === WM_MBUTTONDOWN;
-        parentPort?.postMessage({
-          type: isDown ? 'mouse_down' : 'mouse_up',
-          button: 'middle',
-        });
-        if (shouldSuppressMouseButton('middle', isDown, !isDown)) {
+        if (handleMouseButtonEvent('middle', wParam === WM_MBUTTONDOWN)) {
           return 1;
         }
       } else if (wParam === WM_RBUTTONDOWN || wParam === WM_RBUTTONUP) {
-        const isDown = wParam === WM_RBUTTONDOWN;
-        parentPort?.postMessage({
-          type: isDown ? 'mouse_down' : 'mouse_up',
-          button: 'right',
-        });
-        if (shouldSuppressMouseButton('right', isDown, !isDown)) {
+        if (handleMouseButtonEvent('right', wParam === WM_RBUTTONDOWN)) {
           return 1;
         }
       } else if (wParam === WM_XBUTTONDOWN || wParam === WM_XBUTTONUP) {
         const xButton = (data.mouseData >>> 16) & 0xffff;
         const btn = xButton === 1 ? 'x1' : xButton === 2 ? 'x2' : null;
-        if (btn) {
-          const isDown = wParam === WM_XBUTTONDOWN;
-          parentPort?.postMessage({
-            type: isDown ? 'mouse_down' : 'mouse_up',
-            button: btn,
-          });
-          if (shouldSuppressMouseButton(btn, isDown, !isDown)) {
-            return 1;
-          }
+        if (btn && handleMouseButtonEvent(btn, wParam === WM_XBUTTONDOWN)) {
+          return 1;
         }
       }
     }
@@ -524,7 +644,95 @@ const joyInfoBuf = {
   dwReserved2: 0,
 };
 
+function readRegistryString(
+  rootKey: number,
+  subKey: string,
+  valueName: string
+): string | null {
+  try {
+    const buf = new Uint16Array(256);
+    const cbData = [buf.byteLength];
+    const rc = RegGetValueW(
+      rootKey,
+      subKey,
+      valueName,
+      RRF_RT_REG_SZ,
+      null,
+      buf,
+      cbData
+    );
+    if (rc !== 0) return null;
+    const str = decodeUtf16Array(Array.from(buf)).trim();
+    return str.length > 0 ? str : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveJoystickName(id: number): string {
+  const caps: {
+    wMid?: number;
+    wPid?: number;
+    szPname?: number[];
+    szRegKey?: number[];
+  } = {};
+  const capRes = joyGetDevCapsW(id, caps, koffi.sizeof(JOYCAPSW));
+  if (capRes !== 0) {
+    return `Joystick ${id + 1}`;
+  }
+
+  const wMid = caps.wMid ?? 0;
+  const wPid = caps.wPid ?? 0;
+  const szPname = caps.szPname ? decodeUtf16Array(caps.szPname).trim() : '';
+  const szRegKey = caps.szRegKey ? decodeUtf16Array(caps.szRegKey).trim() : '';
+
+  if (wMid > 0 && wPid > 0) {
+    const vid = wMid.toString(16).toUpperCase().padStart(4, '0');
+    const pid = wPid.toString(16).toUpperCase().padStart(4, '0');
+    const vidPidKey = `VID_${vid}&PID_${pid}`;
+
+    const oemHkcu = readRegistryString(
+      HKEY_CURRENT_USER,
+      `System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Joystick\\OEM\\${vidPidKey}`,
+      'OEMName'
+    );
+    if (oemHkcu) return oemHkcu;
+
+    const oemHklm = readRegistryString(
+      HKEY_LOCAL_MACHINE,
+      `SYSTEM\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Joystick\\OEM\\${vidPidKey}`,
+      'OEMName'
+    );
+    if (oemHklm) return oemHklm;
+  }
+
+  if (szRegKey) {
+    const driverOem = readRegistryString(
+      HKEY_CURRENT_USER,
+      `System\\CurrentControlSet\\Control\\MediaResources\\Joystick\\${szRegKey}\\CurrentJoystickSettings`,
+      `Joystick${id + 1}OEMName`
+    );
+    if (driverOem) return driverOem;
+  }
+
+  if (
+    szPname &&
+    szPname.toLowerCase() !== 'microsoft pc-joystick driver'
+  ) {
+    return szPname;
+  }
+
+  if (wMid > 0 && wPid > 0) {
+    const vid = wMid.toString(16).toUpperCase().padStart(4, '0');
+    const pid = wPid.toString(16).toUpperCase().padStart(4, '0');
+    return `Joystick ${id + 1} (VID_${vid}&PID_${pid})`;
+  }
+
+  return `Joystick ${id + 1}`;
+}
+
 let joyScanCounter = 0;
+let lastJoySignature = '';
 
 function pollJoysticks(): void {
   const maxDevs = Math.min(joyGetNumDevs(), 16);
@@ -544,13 +752,7 @@ function pollJoysticks(): void {
     }
 
     if (!joyNames.has(id) || joyScanCounter % 300 === 0) {
-      const caps: { szPname: number[] } = { szPname: new Array(32).fill(0) };
-      const capRes = joyGetDevCapsW(id, caps, koffi.sizeof(JOYCAPSW));
-      const name =
-        capRes === 0
-          ? decodeUtf16Array(caps.szPname) || `Joystick ${id + 1}`
-          : `Joystick ${id + 1}`;
-      joyNames.set(id, name);
+      joyNames.set(id, resolveJoystickName(id));
     }
 
     const name = joyNames.get(id) ?? `Joystick ${id + 1}`;
@@ -605,7 +807,9 @@ function pollJoysticks(): void {
     }
   }
 
-  if (joyScanCounter % 120 === 1) {
+  const sig = connectedList.map((d) => `${d.joyId}:${d.name}`).join('|');
+  if (sig !== lastJoySignature || joyScanCounter % 120 === 1) {
+    lastJoySignature = sig;
     parentPort?.postMessage({
       type: 'joy_devices',
       devices: connectedList,
@@ -645,6 +849,13 @@ const pumpTimer = setInterval(() => {
   }
 
   tickCount++;
+  const holdButton = smartMouseGate.tick(Date.now());
+  if (holdButton) {
+    // User held mouse still past the hold threshold: pass press to DCS switch/rotary
+    parentPort?.postMessage({ type: 'mouse_up', button: holdButton });
+    sendSyntheticMouse(holdButton, 'down');
+  }
+
   if (tickCount % 2 === 0) {
     pollJoysticks();
   }
@@ -652,6 +863,7 @@ const pumpTimer = setInterval(() => {
     const focused = checkForegroundDcs();
     if (focused !== dcsFocused) {
       dcsFocused = focused;
+      if (!focused) abortSmartMouseSafely();
       parentPort?.postMessage({ type: 'dcs_focus', focused });
     }
   }
@@ -669,7 +881,9 @@ parentPort?.on('message', (msg: { type: string; [key: string]: unknown }) => {
     config = msg.config as WorkerConfig;
   } else if (msg.type === 'recording') {
     recordingActive = Boolean(msg.active);
+    if (recordingActive) abortSmartMouseSafely();
   } else if (msg.type === 'shutdown') {
+    abortSmartMouseSafely();
     clearInterval(pumpTimer);
     if (kbHookHandle) UnhookWindowsHookEx(kbHookHandle);
     if (mouseHookHandle) UnhookWindowsHookEx(mouseHookHandle);

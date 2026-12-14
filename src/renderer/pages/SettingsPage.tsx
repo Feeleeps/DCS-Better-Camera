@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Gamepad2, Mouse, RotateCcw, ShieldCheck, Sliders } from 'lucide-react';
+import { Activity, Cpu, Download, ExternalLink, Gamepad2, Mouse, RotateCcw, ShieldCheck, Sliders } from 'lucide-react';
 import { DEFAULT_CAMERA_EFFECTS } from '../../shared/defaults';
 import { CameraEffectsSettings } from '../../shared/types';
 import {
@@ -13,7 +13,17 @@ import { useAppStore } from '../store/useAppStore';
 const EFFECT_INTENSITY_LABELS = ['Off', 'Subtle', 'Realistic', 'Pronounced', 'Strong'];
 
 export const SettingsPage: React.FC = () => {
-  const { settings, inputStatus, updateSettings } = useAppStore();
+  const {
+    settings,
+    inputStatus,
+    watcherStatus,
+    updateStatus,
+    updateSettings,
+    checkForUpdates,
+    downloadUpdate,
+    installUpdate,
+    openReleasePage,
+  } = useAppStore();
 
   const effects = settings.effects ?? DEFAULT_CAMERA_EFFECTS;
   const updateEffect = (patch: Partial<CameraEffectsSettings>) => {
@@ -26,19 +36,19 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-5">
+    <div className="flex-1 overflow-y-auto p-6 bg-[#141415]">
       <div className="max-w-3xl mx-auto space-y-4">
         {/* Speed & Smoothness */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl p-4 space-y-3.5">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            <Sliders className="w-3.5 h-3.5 text-sky-400" />
-            Speed & Smoothness
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+            <Sliders className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+            Speed and smoothness
           </div>
           {(
             [
               {
                 key: 'moveSpeed',
-                label: 'Move Speed',
+                label: 'Move speed',
                 min: 0.2,
                 max: 20,
                 step: 0.1,
@@ -49,7 +59,7 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'rotateSpeed',
-                label: 'Look / Roll Speed',
+                label: 'Look / roll speed',
                 min: 10,
                 max: 180,
                 step: 5,
@@ -60,7 +70,7 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'zoomSpeed',
-                label: 'Zoom Speed',
+                label: 'Zoom speed',
                 min: 5,
                 max: 120,
                 step: 5,
@@ -71,7 +81,7 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'fastMultiplier',
-                label: 'Fast Boost',
+                label: 'Fast boost',
                 min: 1.5,
                 max: 10,
                 step: 0.5,
@@ -82,18 +92,18 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'slowMultiplier',
-                label: 'Precision Mode',
+                label: 'Precision mode',
                 min: 0.05,
                 max: 0.8,
                 step: 0.05,
                 unit: 'x',
-                low: 'Ultra Fine',
+                low: 'Ultra fine',
                 high: 'Mild',
-                labels: ['Ultra Fine', 'Fine', 'Balanced', 'Moderate', 'Mild'],
+                labels: ['Ultra fine', 'Fine', 'Balanced', 'Moderate', 'Mild'],
               },
               {
                 key: 'inertia',
-                label: 'Smoothness / Inertia',
+                label: 'Smoothness / inertia',
                 min: 0.01,
                 max: 0.5,
                 step: 0.01,
@@ -106,8 +116,8 @@ export const SettingsPage: React.FC = () => {
           ).map((item) => (
             <div key={item.key} className="space-y-1">
               <div className="flex justify-between text-xs">
-                <span className="text-slate-400">{item.label}</span>
-                <span className="font-mono-tabular text-slate-200">
+                <span className="text-[#A1A1A6]">{item.label}</span>
+                <span className="font-mono-tabular text-[#EDEDED]">
                   {settings.showExactMetrics
                     ? `${settings[item.key].toFixed(2)}${item.unit}`
                     : describeScale(settings[item.key], item.min, item.max, item.labels)}
@@ -122,10 +132,10 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) =>
                   updateSettings({ [item.key]: parseFloat(e.target.value) })
                 }
-                className="w-full accent-sky-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                className="w-full accent-sky-400 h-1.5 bg-[#232325] rounded-lg cursor-pointer"
               />
               {!settings.showExactMetrics && (
-                <div className="flex justify-between text-[10px] text-slate-500">
+                <div className="flex justify-between text-[11px] text-[#85858B]">
                   <span>{item.low}</span>
                   <span>{item.high}</span>
                 </div>
@@ -135,82 +145,82 @@ export const SettingsPage: React.FC = () => {
         </section>
 
         {/* Camera Effects (Pilot Internal Views) */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl p-4 space-y-3.5">
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-              <Activity className="w-3.5 h-3.5 text-emerald-400" />
-              Pilot Camera Effects
+            <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+              <Activity className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+              Pilot camera effects
             </div>
             <div className="flex items-center gap-3">
               <button
                 onClick={() => updateSettings({ effects: { ...DEFAULT_CAMERA_EFFECTS } })}
                 title="Reset effects to realistic defaults"
-                className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="flex items-center gap-1.5 text-xs text-[#85858B] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Reset
               </button>
-              <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#EDEDED] cursor-pointer">
                 <span>Enabled</span>
                 <input
                   type="checkbox"
                   checked={effects.enabled}
                   onChange={(e) => updateEffect({ enabled: e.target.checked })}
-                  className="accent-emerald-400 cursor-pointer"
+                  className="accent-sky-400 cursor-pointer"
                 />
               </label>
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-500">
-            Applies only to <strong className="text-slate-300">Pilot</strong> cockpit views. Hard Mounted instrument views stay completely locked.
+          <p className="text-[11px] text-[#85858B]">
+            Applies only to <strong className="text-[#A1A1A6] font-medium">Pilot</strong> cockpit views. Hard mounted instrument views stay completely locked.
           </p>
 
           {(
             [
               {
                 key: 'turnLookAhead',
-                label: 'Turn Look-Ahead',
-                hint: 'Subtle head anticipation into turns & pitch',
+                label: 'Turn look-ahead',
+                hint: 'Subtle head anticipation into turns and pitch',
               },
               {
                 key: 'gForceMovement',
-                label: 'G-Force Head Inertia',
-                hint: 'Seat compression & thrust/lateral head lag',
+                label: 'G-force head inertia',
+                hint: 'Seat compression and thrust/lateral head lag',
               },
               {
                 key: 'touchdownShake',
-                label: 'Touchdown Shake',
+                label: 'Touchdown shake',
                 hint: 'Damped gear impact thump on landing',
               },
               {
                 key: 'groundRollRumble',
-                label: 'Ground Roll & Taxi Rumble',
+                label: 'Ground roll and taxi rumble',
                 hint: 'Gentle runway surface vibration with speed',
               },
               {
                 key: 'airframeBuffet',
-                label: 'Stall, High-G & Transonic Buffet',
-                hint: 'High AoA, G-load, and Mach ~0.99 shockwave shudder',
+                label: 'Stall, high-G and transonic buffet',
+                hint: 'High AoA, G-load, and Mach 0.99 shockwave shudder',
               },
               {
                 key: 'engineVibration',
-                label: 'Engine & Afterburner Hum',
-                hint: 'Subtle RPM & afterburner mechanical resonance',
+                label: 'Engine and afterburner hum',
+                hint: 'Subtle RPM and afterburner mechanical resonance',
               },
               {
                 key: 'aeroDragRumble',
-                label: 'Speedbrake, Flaps & Gear Rumble',
+                label: 'Speedbrake, flaps and gear rumble',
                 hint: 'Airflow vibration when drag devices extend at speed',
               },
               {
                 key: 'carrierOpsImpulse',
-                label: 'Catapult & Arresting Wire Snap',
-                hint: 'Headrest & harness impulse on carrier launch/recovery',
+                label: 'Catapult and arresting wire snap',
+                hint: 'Headrest and harness impulse on carrier launch and recovery',
               },
               {
                 key: 'weaponRecoil',
-                label: 'Gun Recoil & Ordnance Release',
+                label: 'Gun recoil and ordnance release',
                 hint: 'Subtle cannon rattle and weapon drop thump',
               },
             ] as const
@@ -222,11 +232,11 @@ export const SettingsPage: React.FC = () => {
                 className={`space-y-1 ${!effects.enabled ? 'opacity-45 pointer-events-none' : ''}`}
               >
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-300">
+                  <span className="text-[#EDEDED]">
                     {item.label}{' '}
-                    <span className="text-[10px] text-slate-500 ml-1">({item.hint})</span>
+                    <span className="text-[11px] text-[#85858B] ml-1">({item.hint})</span>
                   </span>
-                  <span className="font-mono-tabular text-slate-200 shrink-0 ml-2">
+                  <span className="font-mono-tabular text-[#EDEDED] shrink-0 ml-2">
                     {settings.showExactMetrics
                       ? `${Math.round(val * 100)}%`
                       : val === 0
@@ -243,10 +253,10 @@ export const SettingsPage: React.FC = () => {
                   onChange={(e) =>
                     updateEffect({ [item.key]: parseFloat(e.target.value) })
                   }
-                  className="w-full accent-emerald-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                  className="w-full accent-sky-400 h-1.5 bg-[#232325] rounded-lg cursor-pointer"
                 />
                 {!settings.showExactMetrics && (
-                  <div className="flex justify-between text-[10px] text-slate-500">
+                  <div className="flex justify-between text-[11px] text-[#85858B]">
                     <span>Off</span>
                     <span>Strong</span>
                   </div>
@@ -257,15 +267,15 @@ export const SettingsPage: React.FC = () => {
         </section>
 
         {/* Mouse & Wheel */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl p-4 space-y-3.5">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            <Mouse className="w-3.5 h-3.5 text-sky-400" />
-            Mouse & Wheel
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+            <Mouse className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+            Mouse and wheel
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-400">Mouse Sensitivity</span>
-              <span className="font-mono-tabular text-slate-200">
+              <span className="text-[#A1A1A6]">Mouse sensitivity</span>
+              <span className="font-mono-tabular text-[#EDEDED]">
                 {settings.showExactMetrics
                   ? settings.mouseSensitivity.toFixed(2)
                   : describeScale(settings.mouseSensitivity, 0.05, 1.0, SENSITIVITY_LABELS)}
@@ -280,19 +290,58 @@ export const SettingsPage: React.FC = () => {
               onChange={(e) =>
                 updateSettings({ mouseSensitivity: parseFloat(e.target.value) })
               }
-              className="w-full accent-sky-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+              className="w-full accent-sky-400 h-1.5 bg-[#232325] rounded-lg cursor-pointer"
             />
             {!settings.showExactMetrics && (
-              <div className="flex justify-between text-[10px] text-slate-500">
+              <div className="flex justify-between text-[11px] text-[#85858B]">
                 <span>Low</span>
                 <span>High</span>
               </div>
             )}
           </div>
 
-          <div className="pt-2 border-t border-slate-800 grid grid-cols-3 gap-3">
-            <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-              <span>Invert Mouse X</span>
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-[#A1A1A6]">
+                Right-click switch filter{' '}
+                <span className="text-[11px] text-[#85858B] ml-1">
+                  (ignore tiny mouse jitter when clicking cockpit switches)
+                </span>
+              </span>
+              <span className="font-mono-tabular text-[#EDEDED]">
+                {(settings.mouseLookDeadzonePx ?? 8) === 0
+                  ? 'Off'
+                  : settings.showExactMetrics
+                    ? `${settings.mouseLookDeadzonePx ?? 8} px`
+                    : (settings.mouseLookDeadzonePx ?? 8) <= 5
+                      ? 'Light'
+                      : (settings.mouseLookDeadzonePx ?? 8) <= 12
+                        ? 'Balanced'
+                        : 'Strong'}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={25}
+              step={1}
+              value={settings.mouseLookDeadzonePx ?? 8}
+              onChange={(e) =>
+                updateSettings({ mouseLookDeadzonePx: parseInt(e.target.value, 10) })
+              }
+              className="w-full accent-sky-400 h-1.5 bg-[#232325] rounded-lg cursor-pointer"
+            />
+            {!settings.showExactMetrics && (
+              <div className="flex justify-between text-[11px] text-[#85858B]">
+                <span>Instant (off)</span>
+                <span>Heavy filter</span>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-[#EDEDED]/[0.08] grid grid-cols-3 gap-3">
+            <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
+              <span>Invert mouse X</span>
               <input
                 type="checkbox"
                 checked={settings.invertMouseX}
@@ -302,8 +351,8 @@ export const SettingsPage: React.FC = () => {
                 className="accent-sky-400 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-              <span>Invert Mouse Y</span>
+            <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
+              <span>Invert mouse Y</span>
               <input
                 type="checkbox"
                 checked={settings.invertMouseY}
@@ -313,8 +362,8 @@ export const SettingsPage: React.FC = () => {
                 className="accent-sky-400 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-              <span>Invert Zoom Scroll</span>
+            <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
+              <span>Invert zoom scroll</span>
               <input
                 type="checkbox"
                 checked={settings.invertWheelZoom}
@@ -326,7 +375,7 @@ export const SettingsPage: React.FC = () => {
             </label>
           </div>
 
-          <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer pt-1">
+          <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer pt-1">
             <span>Mouse wheel zooms without holding look button</span>
             <input
               type="checkbox"
@@ -340,12 +389,12 @@ export const SettingsPage: React.FC = () => {
         </section>
 
         {/* Input & View Behavior */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            Input & View Behavior
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+            <ShieldCheck className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+            Input and view behavior
           </div>
-          <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
             <span>Only active when DCS window is focused</span>
             <input
               type="checkbox"
@@ -356,7 +405,23 @@ export const SettingsPage: React.FC = () => {
               className="accent-sky-400 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
+            <div>
+              <div className="text-[#EDEDED]">Auto-pause for C-130J walkaround and crew seats (3, 4, 5)</div>
+              <div className="text-[11px] text-[#85858B]">
+                Pauses camera override on keys 3–5 in C-130J and resumes on key 1 or preset selection
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.autoPauseWalkaroundSeats ?? true}
+              onChange={(e) =>
+                updateSettings({ autoPauseWalkaroundSeats: e.target.checked })
+              }
+              className="accent-sky-400 cursor-pointer shrink-0"
+            />
+          </label>
+          <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
             <span>Suppress bound keys from reaching DCS</span>
             <input
               type="checkbox"
@@ -367,11 +432,11 @@ export const SettingsPage: React.FC = () => {
               className="accent-sky-400 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between gap-3 text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
             <div>
-              <div>Auto-hide external info bar (once per flight)</div>
-              <div className="text-[10px] text-slate-500">
-                Sends DCS Info Bar toggle on first external view entry each flight
+              <div className="text-[#EDEDED]">Auto-hide external info bar (once per flight)</div>
+              <div className="text-[11px] text-[#85858B]">
+                Sends DCS info bar toggle on first external view entry each flight
               </div>
             </div>
             <input
@@ -380,10 +445,10 @@ export const SettingsPage: React.FC = () => {
               onChange={(e) =>
                 updateSettings({ autoHideExternalInfoBar: e.target.checked })
               }
-              className="accent-sky-400 cursor-pointer"
+              className="accent-sky-400 cursor-pointer shrink-0"
             />
           </label>
-          <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
             <span>Show exact numeric metrics (m/s, °, ms)</span>
             <input
               type="checkbox"
@@ -394,11 +459,11 @@ export const SettingsPage: React.FC = () => {
               className="accent-sky-400 cursor-pointer"
             />
           </label>
-          <label className="flex items-center justify-between gap-3 text-xs text-slate-300 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
             <div>
-              <div>Compact UI mode</div>
-              <div className="text-[10px] text-slate-500">
-                Shrink window to basic camera switching, capture & reset controls
+              <div className="text-[#EDEDED]">Compact UI mode</div>
+              <div className="text-[11px] text-[#85858B]">
+                Shrink window to basic camera switching, capture and reset controls
               </div>
             </div>
             <input
@@ -407,24 +472,22 @@ export const SettingsPage: React.FC = () => {
               onChange={(e) =>
                 updateSettings({ compactMode: e.target.checked })
               }
-              className="accent-sky-400 cursor-pointer"
+              className="accent-sky-400 cursor-pointer shrink-0"
             />
           </label>
-          <div className="pt-2 border-t border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <div>
-                <div className="text-slate-300">Startup behavior (after first-time setup)</div>
-                <div className="text-[10px] text-slate-500">
-                  Choose whether to launch into the system tray or open in the taskbar
-                </div>
+          <div className="pt-3 border-t border-[#EDEDED]/[0.08] space-y-2">
+            <div className="text-xs">
+              <div className="text-[#EDEDED]">Startup behavior (after first-time setup)</div>
+              <div className="text-[11px] text-[#85858B]">
+                Choose whether to launch into the system tray or open in the taskbar
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'tray', label: 'System Tray (Default)' },
-                  { id: 'full', label: 'Full UI in Taskbar' },
-                  { id: 'compact', label: 'Compact in Taskbar' },
+                  { id: 'tray', label: 'System tray (default)' },
+                  { id: 'full', label: 'Full UI in taskbar' },
+                  { id: 'compact', label: 'Compact in taskbar' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -435,10 +498,10 @@ export const SettingsPage: React.FC = () => {
                       ...(opt.id === 'full' ? { compactMode: false } : {}),
                     })
                   }
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+                  className={`py-2 px-3 rounded-lg text-[11px] font-medium border transition-colors duration-150 cursor-pointer ${
                     settings.startupMode === opt.id
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#232325] border-sky-400/50 text-[#EDEDED]'
+                      : 'bg-[#141415] border-[#EDEDED]/[0.08] text-[#85858B] hover:text-[#EDEDED]'
                   }`}
                 >
                   {opt.label}
@@ -448,30 +511,235 @@ export const SettingsPage: React.FC = () => {
           </div>
         </section>
 
-        {/* HOTAS / Controllers */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-300">
-            <span className="flex items-center gap-2">
-              <Gamepad2 className="w-3.5 h-3.5 text-sky-400" />
-              HOTAS / Controllers
+        {/* Background & DCS Lifecycle (Zero-Electron Idle Watcher) */}
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+              <Cpu className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+              Background and DCS lifecycle
+            </div>
+            <span className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#85858B]">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  !watcherStatus.supported
+                    ? 'bg-[#52525B]'
+                    : watcherStatus.running
+                      ? 'bg-[#4CC38A]'
+                      : settings.autoLaunchWithDcs
+                        ? 'bg-[#F59E0B]'
+                        : 'bg-[#52525B]'
+                }`}
+              />
+              {!watcherStatus.supported
+                ? 'Windows only'
+                : watcherStatus.running
+                  ? `Watcher active${watcherStatus.pid ? ` (${watcherStatus.pid})` : ''}`
+                  : settings.autoLaunchWithDcs
+                    ? 'Watcher registered'
+                    : 'Watcher off'}
             </span>
-            <span className="text-[11px] font-normal text-slate-400">
+          </div>
+
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
+            <div>
+              <div className="text-[#EDEDED]">Zero-Electron idle watcher (auto-open into tray when DCS launches)</div>
+              <div className="text-[11px] text-[#85858B]">
+                Registers a lightweight Windows sign-in watcher so Electron stays closed between flights and starts in the tray when DCS.exe opens
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.autoLaunchWithDcs ?? false}
+              disabled={!watcherStatus.supported}
+              onChange={(e) =>
+                updateSettings({ autoLaunchWithDcs: e.target.checked })
+              }
+              className="accent-sky-400 cursor-pointer shrink-0 disabled:opacity-40"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
+            <div>
+              <div className="text-[#EDEDED]">Auto-close app when DCS exits</div>
+              <div className="text-[11px] text-[#85858B]">
+                Cleanly quits DCS Better Camera 5 seconds after DCS.exe closes
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.autoCloseWithDcs ?? false}
+              onChange={(e) =>
+                updateSettings({ autoCloseWithDcs: e.target.checked })
+              }
+              className="accent-sky-400 cursor-pointer shrink-0"
+            />
+          </label>
+
+          {settings.autoLaunchWithDcs && watcherStatus.supported && (
+            <div className="text-[11px] text-[#A1A1A6] bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Windows sign-in startup:{' '}
+                <strong className={watcherStatus.startupRegistered ? 'text-[#4CC38A] font-medium' : 'text-amber-300 font-medium'}>
+                  {watcherStatus.startupRegistered ? 'Registered' : 'Pending'}
+                </strong>
+              </span>
+              {!(settings.autoCloseWithDcs ?? false) && (
+                <button
+                  onClick={() => updateSettings({ autoCloseWithDcs: true })}
+                  className="text-[11px] text-[#EDEDED] hover:text-white underline cursor-pointer"
+                >
+                  Also enable auto-close on DCS exit
+                </button>
+              )}
+            </div>
+          )}
+
+          {watcherStatus.error && (
+            <p className="text-[11px] text-[#E5484D] bg-[#E5484D]/10 border border-[#E5484D]/25 rounded-lg px-3 py-2">
+              {watcherStatus.error}
+            </p>
+          )}
+        </section>
+
+        {/* App Updates (GitHub Releases) */}
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+              <Download className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+              App updates
+            </div>
+            <span className="font-mono-tabular text-[11px] px-2 py-0.5 rounded-[4px] bg-[#141415] border border-[#EDEDED]/[0.08] text-[#A1A1A6]">
+              v{updateStatus.currentVersion}
+              {updateStatus.isPortable ? ' · Portable' : ''}
+            </span>
+          </div>
+
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
+            <div>
+              <div className="text-[#EDEDED]">Check for updates on launch</div>
+              <div className="text-[11px] text-[#85858B]">
+                Checks Feeleeps/DCS-Better-Camera on GitHub Releases in the background
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.autoCheckUpdates ?? true}
+              onChange={(e) =>
+                updateSettings({ autoCheckUpdates: e.target.checked })
+              }
+              className="accent-sky-400 cursor-pointer shrink-0"
+            />
+          </label>
+
+          <div className="p-3 rounded-lg bg-[#141415] border border-[#EDEDED]/[0.08] flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs text-[#EDEDED]">
+                {updateStatus.phase === 'checking' && 'Checking GitHub Releases'}
+                {updateStatus.phase === 'available' &&
+                  `Version ${updateStatus.latestVersion} is available`}
+                {updateStatus.phase === 'downloading' &&
+                  `Downloading update (${updateStatus.downloadPercent ?? 0}%)`}
+                {updateStatus.phase === 'downloaded' &&
+                  `Version ${updateStatus.latestVersion} is ready to install`}
+                {updateStatus.phase === 'up_to_date' &&
+                  `Up to date (v${updateStatus.currentVersion})`}
+                {updateStatus.phase === 'unsupported' &&
+                  'Auto-update checks run in packaged builds'}
+                {updateStatus.phase === 'error' && (
+                  <span className="text-[#E5484D]">
+                    {updateStatus.error ?? 'Update check failed'}
+                  </span>
+                )}
+                {updateStatus.phase === 'idle' &&
+                  'Click Check for updates to look for a new release'}
+              </div>
+              {updateStatus.releaseNotes && updateStatus.phase === 'available' && (
+                <div className="text-[11px] text-[#85858B] truncate">
+                  {updateStatus.releaseNotes}
+                </div>
+              )}
+              {updateStatus.phase === 'downloading' && (
+                <div className="w-48 h-1 rounded-full bg-[#232325] overflow-hidden">
+                  <div
+                    className="h-full bg-sky-400 transition-[width] duration-150"
+                    style={{ width: `${updateStatus.downloadPercent ?? 0}%` }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {updateStatus.phase === 'downloaded' ? (
+                <button
+                  onClick={installUpdate}
+                  className="px-3 py-1.5 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] text-xs font-medium transition-colors duration-150 cursor-pointer"
+                >
+                  Restart and install
+                </button>
+              ) : updateStatus.phase === 'available' ? (
+                updateStatus.isPortable ? (
+                  <button
+                    onClick={openReleasePage}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Download on GitHub
+                  </button>
+                ) : (
+                  <button
+                    onClick={downloadUpdate}
+                    className="px-3 py-1.5 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  >
+                    Download v{updateStatus.latestVersion}
+                  </button>
+                )
+              ) : (
+                <button
+                  disabled={
+                    updateStatus.phase === 'checking' ||
+                    updateStatus.phase === 'downloading'
+                  }
+                  onClick={checkForUpdates}
+                  className="px-3 py-1.5 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer disabled:opacity-45"
+                >
+                  {updateStatus.phase === 'checking'
+                    ? 'Checking'
+                    : updateStatus.phase === 'downloading'
+                      ? `${updateStatus.downloadPercent ?? 0}%`
+                      : 'Check for updates'}
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* HOTAS / Controllers */}
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-2">
+          <div className="flex items-center justify-between text-xs font-medium text-[#EDEDED]">
+            <span className="flex items-center gap-2">
+              <Gamepad2 className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+              HOTAS and controllers
+            </span>
+            <span className="text-[11px] font-mono-tabular text-[#85858B]">
               {inputStatus.connectedJoysticks.length} detected
             </span>
           </div>
           {inputStatus.connectedJoysticks.length > 0 ? (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {inputStatus.connectedJoysticks.map((j) => (
                 <div
                   key={j.joyId}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 truncate"
+                  className="px-3 py-2 rounded-lg bg-[#141415] border border-[#EDEDED]/[0.08] flex items-center justify-between gap-2 text-xs text-[#EDEDED]"
                 >
-                  {j.name}
+                  <span className="truncate">{j.name}</span>
+                  <span className="font-mono-tabular text-[11px] text-[#85858B] shrink-0">
+                    #{j.joyId + 1}
+                  </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">No joysticks detected.</p>
+            <p className="text-xs text-[#85858B]">No joysticks detected</p>
           )}
         </section>
       </div>

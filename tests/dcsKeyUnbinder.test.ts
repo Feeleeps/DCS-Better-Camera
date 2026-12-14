@@ -103,4 +103,60 @@ describe('DcsKeyUnbinder', () => {
     expect(restoredCount).toBe(4);
     expect(fs.readFileSync(mouseDiffPath, 'utf8')).toBe(origMouse);
   });
+
+  it('preserves non-camera keybinds added in DCS after unbinding when restoring or re-applying', () => {
+    const dir = makeTempDir();
+    const modDir = path.join(dir, 'Scripts', 'DCSBetterCamera');
+    fs.mkdirSync(modDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(modDir, 'camera_view_keys.json'),
+      JSON.stringify([
+        { hash: 'dnilp19u20cdnilvdnilvpnilvunil', name: 'View Left slow', key: 'Num4', reformers: [] },
+      ]),
+      'utf8'
+    );
+
+    const f18KbDir = path.join(dir, 'Config', 'Input', 'FA-18C_hornet', 'keyboard');
+    fs.mkdirSync(f18KbDir, { recursive: true });
+    const f18KbPath = path.join(f18KbDir, 'Keyboard.diff.lua');
+    const origF18 = `local diff = {\n\t["keyDiffs"] = {\n\t\t["d405pnilu406cdnilvdnilvpnilvunil"] = {\n\t\t\t["added"] = {\n\t\t\t\t[1] = {\n\t\t\t\t\t["key"] = "F15",\n\t\t\t\t},\n\t\t\t},\n\t\t\t["name"] = "Custom Snap View  9",\n\t\t},\n\t},\n}\nreturn diff\n`;
+    fs.writeFileSync(f18KbPath, origF18, 'utf8');
+
+    DcsKeyUnbinder.unbind(dir);
+
+    // User later adds a Master Arm keybind in FA-18C and a Weapon Release bind in Default (which didn't exist before unbind)
+    const addMasterArm = (raw: string) =>
+      raw.replace(
+        '\t["keyDiffs"] = {',
+        '\t["keyDiffs"] = {\n\t\t["d84pnilunilcdnilvdnilvpnilvunil"] = {\n\t\t\t["added"] = {\n\t\t\t\t[1] = {\n\t\t\t\t\t["key"] = "M",\n\t\t\t\t},\n\t\t\t},\n\t\t\t["name"] = "Master Arm Switch",\n\t\t},'
+      );
+    const addWeaponRelease = (raw: string) =>
+      raw.replace(
+        '\t["keyDiffs"] = {',
+        '\t["keyDiffs"] = {\n\t\t["d350pnilu351cdnilvdnilvpnilvunil"] = {\n\t\t\t["added"] = {\n\t\t\t\t[1] = {\n\t\t\t\t\t["key"] = "Space",\n\t\t\t\t},\n\t\t\t},\n\t\t\t["name"] = "Weapon Release",\n\t\t},'
+      );
+
+    const defaultKbPath = path.join(dir, 'Config', 'Input', 'Default', 'keyboard', 'Keyboard.diff.lua');
+    fs.writeFileSync(f18KbPath, addMasterArm(fs.readFileSync(f18KbPath, 'utf8')), 'utf8');
+    fs.writeFileSync(defaultKbPath, addWeaponRelease(fs.readFileSync(defaultKbPath, 'utf8')), 'utf8');
+
+    // Re-applying unbinds must NOT wipe out newly added non-camera binds
+    DcsKeyUnbinder.unbind(dir);
+    expect(fs.readFileSync(f18KbPath, 'utf8')).toContain('Master Arm Switch');
+    expect(fs.readFileSync(defaultKbPath, 'utf8')).toContain('Weapon Release');
+
+    // Restoring removes injected camera unbinds & restores original Custom Snap View 9, while keeping Master Arm & Weapon Release
+    DcsKeyUnbinder.restore(dir);
+    const restoredF18 = fs.readFileSync(f18KbPath, 'utf8');
+    expect(restoredF18).toContain('Master Arm Switch');
+    expect(restoredF18).toContain('["key"] = "F15"');
+    expect(restoredF18).not.toContain('dnilp19u20cdnilvdnilvpnilvunil');
+    expect(restoredF18).not.toContain('d396pnilu406cdnilvdnilvpnilvunil');
+
+    // Default file had Weapon Release added post-unbind, so it stays with ONLY Weapon Release
+    expect(fs.existsSync(defaultKbPath)).toBe(true);
+    const restoredDefault = fs.readFileSync(defaultKbPath, 'utf8');
+    expect(restoredDefault).toContain('Weapon Release');
+    expect(restoredDefault).not.toContain('dnilp19u20cdnilvdnilvpnilvunil');
+  });
 });

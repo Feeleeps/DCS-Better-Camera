@@ -1,10 +1,12 @@
 import {
   AppSettings,
+  AppUpdateStatus,
   CameraEffectsSettings,
   CameraPose,
   CameraPreset,
   DcsNativeView,
   DcsTelemetry,
+  DcsWatcherStatus,
   InternalViewType,
   KeybindMap,
   ManipulationAction,
@@ -70,6 +72,10 @@ export function getPresetInternalViewType(
   return inferInternalViewType(preset.name);
 }
 
+export function isWalkaroundAircraft(aircraftId: string): boolean {
+  return /c-?130/i.test(aircraftId);
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   txPort: 16901,
   rxPort: 16902,
@@ -82,6 +88,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   slowMultiplier: 0.25,
   inertia: 0.14,
   mouseSensitivity: 0.22,
+  mouseLookDeadzonePx: 8,
   invertMouseX: false,
   invertMouseY: false,
   invertWheelZoom: false,
@@ -97,6 +104,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingCompleted: false,
   showExactMetrics: false,
   autoHideExternalInfoBar: true,
+  autoPauseWalkaroundSeats: true,
+  autoLaunchWithDcs: false,
+  autoCloseWithDcs: false,
+  autoCheckUpdates: true,
   customDcsPath: '',
   effects: { ...DEFAULT_CAMERA_EFFECTS },
 };
@@ -129,6 +140,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   prevInternal: { kind: 'keyboard', vkCode: 0xdb, modifiers: ['alt'], display: 'Alt+[' },
   nextExternal: { kind: 'keyboard', vkCode: 0xdd, modifiers: ['alt', 'shift'], display: 'Alt+Shift+]' },
   prevExternal: { kind: 'keyboard', vkCode: 0xdb, modifiers: ['alt', 'shift'], display: 'Alt+Shift+[' },
+  dropStaticCam: null,
 };
 
 export interface ActionMeta {
@@ -166,6 +178,7 @@ export const ACTION_METADATA: ActionMeta[] = [
   { action: 'prevInternal', label: 'Previous Internal View', category: 'system', description: 'Cycle backward through cockpit views' },
   { action: 'nextExternal', label: 'Next External View', category: 'system', description: 'Cycle forward through external views' },
   { action: 'prevExternal', label: 'Previous External View', category: 'system', description: 'Cycle backward through external views' },
+  { action: 'dropStaticCam', label: 'Drop Static World Cam', category: 'system', description: 'Pin a free static camera at current world position' },
 ];
 
 export function createStarterPresets(): CameraPreset[] {
@@ -279,6 +292,32 @@ export function createStarterPresets(): CameraPreset[] {
       order: 3,
     },
   ];
+}
+
+export function createDefaultWatcherStatus(): DcsWatcherStatus {
+  return {
+    supported: typeof process !== 'undefined' ? process.platform === 'win32' : true,
+    enabled: false,
+    running: false,
+    startupRegistered: false,
+    pid: null,
+    scriptPath: null,
+    error: null,
+  };
+}
+
+export function createDefaultUpdateStatus(currentVersion = '1.0.0'): AppUpdateStatus {
+  return {
+    phase: 'idle',
+    currentVersion,
+    latestVersion: null,
+    releaseNotes: null,
+    downloadPercent: null,
+    isPortable: false,
+    releaseUrl: 'https://github.com/Feeleeps/DCS-Better-Camera/releases/latest',
+    lastCheckedAt: null,
+    error: null,
+  };
 }
 
 export function createInitialTelemetry(): DcsTelemetry {

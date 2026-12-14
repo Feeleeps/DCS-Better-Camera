@@ -1,6 +1,6 @@
 {
   "name": "dcs-better-camera",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ChasePlane-style camera management system for DCS World",
   "main": "dist-main/main/index.js",
   "build": {
@@ -12,14 +12,29 @@
     "files": [
       "dist-main/**/*",
       "dist-renderer/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*",
+      "node_modules/koffi/package.json",
+      "node_modules/koffi/index.js",
+      "node_modules/koffi/indirect.js",
+      "node_modules/koffi/build/koffi/win32_x64/**/*"
     ],
     "asarUnpack": [
-      "node_modules/koffi/**"
+      "node_modules/koffi/build/koffi/win32_x64/**/*"
+    ],
+    "electronLanguages": [
+      "en-US"
     ],
     "extraResources": [
       "assets",
       "lua"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Feeleeps",
+        "repo": "DCS-Better-Camera"
+      }
     ],
     "win": {
       "icon": "assets/icon.ico",
@@ -50,15 +65,17 @@
   },
   "scripts": {
     "dev:renderer": "vite",
-    "build:main": "tsc -p tsconfig.main.json",
+    "build:main": "tsc -p tsconfig.main.json --noEmit && node scripts/build-main.js",
     "watch:main": "tsc -p tsconfig.main.json -w",
     "dev": "concurrently -k \"npm run dev:renderer\" \"npm run watch:main\" \"wait-on tcp:127.0.0.1:5173 dist-main/main/index.js && node scripts/dev-electron.js\"",
     "build": "npm run build:main && vite build",
-    "dist": "npm run build && electron-builder --win",
+    "dist": "npm run build && electron-builder --win && node scripts/prepare-github-release.js",
+    "release:prep": "node scripts/prepare-github-release.js",
     "start": "npm run build && electron .",
     "test": "vitest run"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^2.9.2",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
@@ -66,11 +83,11 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
-    "@tailwindcss/vite": "^4.0.0",
     "concurrently": "^9.1.0",
     "electron": "^34.0.0",
     "electron-builder": "^25.1.8",

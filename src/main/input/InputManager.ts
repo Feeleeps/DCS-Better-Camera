@@ -1,4 +1,5 @@
 import { Worker } from 'worker_threads';
+import fs from 'fs';
 import path from 'path';
 import { EventEmitter } from 'events';
 import {
@@ -45,6 +46,49 @@ export interface AxisRates {
 
 const POV_NAMES = ['Up', 'Right', 'Down', 'Left'];
 
+export class MouseLookDragFilter {
+  private active = false;
+  private engaged = false;
+  private accumDx = 0;
+  private accumDy = 0;
+
+  reset(): void {
+    this.active = false;
+    this.engaged = false;
+    this.accumDx = 0;
+    this.accumDy = 0;
+  }
+
+  feed(
+    held: boolean,
+    dx: number,
+    dy: number,
+    deadzonePx: number
+  ): { dx: number; dy: number } {
+    if (!held) {
+      this.reset();
+      return { dx: 0, dy: 0 };
+    }
+    const threshold = Math.max(0, deadzonePx);
+    if (!this.active) {
+      this.active = true;
+      this.engaged = threshold <= 0;
+      this.accumDx = 0;
+      this.accumDy = 0;
+    }
+    if (this.engaged) {
+      return { dx, dy };
+    }
+    this.accumDx += dx;
+    this.accumDy += dy;
+    if (Math.hypot(this.accumDx, this.accumDy) >= threshold) {
+      this.engaged = true;
+      return { dx: 0, dy: 0 };
+    }
+    return { dx: 0, dy: 0 };
+  }
+}
+
 export class InputManager extends EventEmitter {
   private worker: Worker | null = null;
   private heldVks = new Set<number>();
@@ -53,6 +97,7 @@ export class InputManager extends EventEmitter {
   private pendingMouseDx = 0;
   private pendingMouseDy = 0;
   private pendingWheelDelta = 0;
+  private mouseLookFilter = new MouseLookDragFilter();
 
   private keybinds: KeybindMap;
   private presets: CameraPreset[] = [];
@@ -82,7 +127,11 @@ export class InputManager extends EventEmitter {
   start(): void {
     if (this.worker) return;
     try {
-      const workerPath = path.join(__dirname, 'win32Worker.js');
+      const candidates = [
+        path.join(__dirname, 'win32Worker.js'),
+        path.join(__dirname, 'input', 'win32Worker.js'),
+      ];
+      const workerPath = candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
       this.worker = new Worker(workerPath);
       this.worker.on('message', (msg) => this.handleWorkerMessage(msg));
       this.worker.on('error', (err) => {
@@ -170,6 +219,12 @@ export class InputManager extends EventEmitter {
       collect(preset.binding);
     }
 
+    const mouseLookBinding = this.keybinds.mouseLookHold;
+    const mouseLookButton =
+      mouseLookBinding?.kind === 'mouse' && mouseLookBinding.modifiers.length === 0
+        ? mouseLookBinding.button
+        : null;
+
     this.worker.postMessage({
       type: 'config',
       config: {
@@ -177,6 +232,8 @@ export class InputManager extends EventEmitter {
         wheelZoomEnabled: this.settings.wheelZoomEnabled,
         onlyWhenDcsFocused: this.settings.onlyWhenDcsFocused,
         nativeViewPaused: this.nativeViewPaused,
+        mouseLookButton,
+        mouseLookDeadzonePx: this.settings.mouseLookDeadzonePx ?? 8,
         suppressedKeys,
         suppressedMouse,
       },
@@ -279,6 +336,14 @@ export class InputManager extends EventEmitter {
             if (!triggered && nativeView && this.getCurrentModifiers().length === 0) {
               this.setNativeViewPaused(true);
               this.emit('native_dcs_view_key', nativeView);
+            } else if (
+              !triggered &&
+              !nativeView &&
+              this.getCurrentModifiers().length === 0 &&
+              vk >= 0x31 &&
+              vk <= 0x35
+            ) {
+              this.emit('seat_key_pressed', vk - 0x30);
             }
           } else {
             this.checkOverlayTrigger('keyboard', { vk });
@@ -330,15 +395,28 @@ export class InputManager extends EventEmitter {
       case 'mouse_up': {
         const button = msg.button as MouseBindButton;
         this.heldMouseButtons.delete(button);
+        if (!this.isActionHeld('mouseLookHold')) {
+          this.mouseLookFilter.reset();
+        }
         break;
       }
 
       case 'mouse_move': {
         if (!this.recordingTarget && !this.nativeViewPaused && this.isInputAllowed()) {
-          if (this.isActionHeld('mouseLookHold')) {
-            this.pendingMouseDx += msg.dx as number;
-            this.pendingMouseDy += msg.dy as number;
+          const held = this.isActionHeld('mouseLookHold');
+          const deadzone = this.settings.mouseLookDeadzonePx ?? 8;
+          const filtered = this.mouseLookFilter.feed(
+            held,
+            msg.dx as number,
+            msg.dy as number,
+            deadzone
+          );
+          if (filtered.dx !== 0 || filtered.dy !== 0) {
+            this.pendingMouseDx += filtered.dx;
+            this.pendingMouseDy += filtered.dy;
           }
+        } else {
+          this.mouseLookFilter.reset();
         }
         break;
       }
@@ -500,6 +578,7 @@ export class InputManager extends EventEmitter {
       'toggleHeadtracker',
       'toggleOverlay',
       'capturePreset',
+      'dropStaticCam',
       'nextInternal',
       'prevInternal',
       'nextExternal',

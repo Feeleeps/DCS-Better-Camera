@@ -47,14 +47,14 @@ export const App: React.FC = () => {
 
   if (!initialized) {
     return (
-      <div className="h-screen w-screen bg-[#0B0F17] flex items-center justify-center text-xs text-slate-400">
-        Initializing DCS Better Camera...
+      <div className="h-screen w-screen bg-[#141415] flex items-center justify-center text-xs text-[#85858B]">
+        Initializing DCS Better Camera
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen bg-[#0B0F17] text-slate-100 flex flex-col overflow-hidden">
+    <div className="h-screen w-screen bg-[#141415] text-[#EDEDED] flex flex-col overflow-hidden">
       <TitleBar />
       {!settings.onboardingCompleted ? (
         <FirstTimeSetupFlow />

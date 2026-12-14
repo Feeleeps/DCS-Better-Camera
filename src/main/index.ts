@@ -18,6 +18,7 @@ import {
   CameraPreset,
   DcsNativeView,
   DcsTelemetry,
+  DcsWatcherStatus,
   ExternalAttachMode,
   InputBinding,
   InternalViewType,
@@ -27,12 +28,19 @@ import {
   RecordingResult,
   RecordingTarget,
 } from '../shared/types';
-import { getPresetInternalViewType } from '../shared/defaults';
+import {
+  createDefaultUpdateStatus,
+  createDefaultWatcherStatus,
+  getPresetInternalViewType,
+  isWalkaroundAircraft,
+} from '../shared/defaults';
 import { InputManager, AxisRates } from './input/InputManager';
+import { AppUpdaterService } from './services/AppUpdaterService';
 import { DcsClashDetector } from './services/DcsClashDetector';
 import { DcsInstaller } from './services/DcsInstaller';
 import { DcsKeyUnbinder } from './services/DcsKeyUnbinder';
 import { DcsViewLimitsResolver } from './services/DcsViewLimitsResolver';
+import { DcsWatcherService } from './services/DcsWatcherService';
 import { previewImportedProfile } from './services/ProfileCodec';
 import { ProfileStore } from './services/ProfileStore';
 import { SnapViewsImporter } from './services/SnapViewsImporter';
@@ -64,10 +72,32 @@ let mainFadeTimer: NodeJS.Timeout | null = null;
 let mainTargetVisible = true;
 let blurHideTimer: NodeJS.Timeout | null = null;
 let shownOverDcs = false;
+let prevDcsFocused = false;
+let externalActivatedWhileUnfocused = false;
+let walkaroundPaused = false;
 
 let store: ProfileStore;
 let udpBridge: UdpBridge;
 let inputManager: InputManager;
+let watcherService: DcsWatcherService;
+let updaterService: AppUpdaterService;
+let cachedWatcherStatus: DcsWatcherStatus = createDefaultWatcherStatus();
+let startupUpdateTimer: NodeJS.Timeout | null = null;
+
+const launchedByWatcher = process.argv.includes('--launched-by-watcher');
+let openedManuallySinceWatcherLaunch = false;
+let sawDcsRunningThisSession = false;
+let autoCloseTimer: NodeJS.Timeout | null = null;
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (argv.includes('--launched-by-watcher')) return;
+    openFullUiInTaskbar();
+  });
+}
 
 let activeAircraftId = 'FA-18C_hornet';
 let lastActivatedPresetId: string | null = null;
@@ -104,6 +134,8 @@ function buildBootstrapState(): AppBootstrapState {
     telemetry: udpBridge.getTelemetry(),
     installations: DcsInstaller.detectInstallations(undefined, settings.customDcsPath),
     inputStatus: inputManager.getStatus(),
+    watcherStatus: cachedWatcherStatus,
+    updateStatus: updaterService?.getStatus() ?? createDefaultUpdateStatus(app.getVersion()),
     overlayVisible: Boolean(
       mainWindow && !mainWindow.isDestroyed() && mainTargetVisible
     ),
@@ -154,7 +186,11 @@ function activatePreset(aircraftId: string, presetId: string): void {
   const preset = profile.presets.find((p) => p.id === presetId);
   if (!preset) return;
   lastActivatedPresetId = preset.id;
+  walkaroundPaused = false;
+  externalActivatedWhileUnfocused =
+    preset.mode === 'external' && !(inputManager?.getStatus().dcsFocused ?? false);
   inputManager?.setNativeViewPaused(false);
+  mainWindow?.webContents.send('event:activePresetChanged', preset.id);
   const settings = store.getSettings();
   const viewLimits = getActiveViewLimits(aircraftId);
   udpBridge.sendCommand({
@@ -208,8 +244,59 @@ function captureCurrentToPreset(mode: CameraMode, attachMode: ExternalAttachMode
   });
 }
 
+function triggerStaticWorldCam(): void {
+  walkaroundPaused = false;
+  externalActivatedWhileUnfocused = !(inputManager?.getStatus().dcsFocused ?? false);
+  inputManager?.setNativeViewPaused(false);
+  const settings = store.getSettings();
+  udpBridge.sendCommand({
+    type: 'drop_static_cam',
+    minFov: settings.minFov,
+    maxFov: settings.maxFov,
+    autoHideExternalInfoBar: settings.autoHideExternalInfoBar,
+  });
+  mainWindow?.webContents.send('event:telemetry', udpBridge.getTelemetry());
+}
+
+async function captureAndActivatePreset(
+  mode: CameraMode,
+  attachMode: ExternalAttachMode,
+  namePrefix?: string
+): Promise<void> {
+  const pose = await captureCurrentToPreset(mode, attachMode);
+  const profile = store.getOrCreateProfile(activeAircraftId);
+  const sameModeCount = profile.presets.filter((p) => p.mode === mode).length + 1;
+  const isStaticWorld = mode === 'external' && attachMode === 'free';
+  const baseName =
+    namePrefix ?? (mode === 'internal' ? 'Cockpit' : isStaticWorld ? 'Static World' : 'External');
+  const nameCount =
+    namePrefix || isStaticWorld
+      ? profile.presets.filter((p) => p.name.startsWith(baseName)).length + 1
+      : sameModeCount;
+  const settings = store.getSettings();
+  const preset: CameraPreset = {
+    id: `preset-${Date.now()}`,
+    name: `${baseName} ${nameCount}`,
+    mode,
+    ...(mode === 'internal' ? { internalViewType: 'pilot' as const } : {}),
+    attachMode,
+    pose,
+    transitionDurationMs: isStaticWorld ? 0 : settings.defaultTransitionMs,
+    easing: settings.defaultEasing,
+    releaseToHeadtracker: false,
+    includeInCycle: true,
+    binding: null,
+    order: sameModeCount - 1,
+  };
+  store.upsertPreset(activeAircraftId, preset);
+  syncInputConfig();
+  broadcastState();
+  activatePreset(activeAircraftId, preset.id);
+}
+
 function shouldShowInTaskbar(settings: AppSettings): boolean {
   if (!settings.onboardingCompleted) return true;
+  if (launchedByWatcher && !openedManuallySinceWatcherLaunch) return false;
   if (!settings.compactMode) return true;
   return settings.startupMode !== 'tray';
 }
@@ -404,6 +491,7 @@ function toggleOverlayWindow(force?: boolean, focusOnShow = false): boolean {
 }
 
 function openFullUiInTaskbar(): void {
+  openedManuallySinceWatcherLaunch = true;
   shownOverDcs = false;
   const prev = store.getSettings();
   const wasCompact = prev.onboardingCompleted && prev.compactMode;
@@ -420,7 +508,8 @@ function createMainWindow(): void {
   const winIcon = resolveAssetImage('icon.png') ?? resolveAssetImage('icon.ico') ?? undefined;
   const isCompact = settings.onboardingCompleted && settings.compactMode;
   const startHiddenInTray =
-    settings.onboardingCompleted && settings.startupMode === 'tray';
+    settings.onboardingCompleted &&
+    (launchedByWatcher || settings.startupMode === 'tray');
   mainTargetVisible = !startHiddenInTray;
 
   mainWindow = new BrowserWindow({
@@ -556,7 +645,12 @@ function createTray(): void {
 
 function registerIpcHandlers(): void {
   ipcMain.handle('app:getBootstrapState', () => buildBootstrapState());
-  ipcMain.handle('app:refreshState', () => {
+  ipcMain.handle('app:refreshState', async () => {
+    if (watcherService) {
+      cachedWatcherStatus = await watcherService.getStatus(
+        store.getSettings().autoLaunchWithDcs
+      );
+    }
     broadcastState();
     return buildBootstrapState();
   });
@@ -745,12 +839,39 @@ function registerIpcHandlers(): void {
     }
   );
 
+  ipcMain.handle('camera:dropStaticCam', () => {
+    triggerStaticWorldCam();
+  });
+
   ipcMain.handle('camera:resetCamera', () => {
+    walkaroundPaused = false;
     inputManager.setNativeViewPaused(false);
     udpBridge.sendCommand({ type: 'reset_camera' });
   });
 
   ipcMain.handle('dcs:activateNativeView', (_e, view: DcsNativeView) => {
+    if (view === 'walkaround') {
+      const t = udpBridge.getTelemetry();
+      if (!t.overrideActive && t.nativeView === 'walkaround') {
+        walkaroundPaused = false;
+        inputManager.setNativeViewPaused(false);
+        const profile = store.getOrCreateProfile(activeAircraftId);
+        const targetPreset = profile.presets.find(
+          (p) => p.id === lastActivatedPresetId && p.mode === 'internal'
+        );
+        if (targetPreset) {
+          activatePreset(activeAircraftId, targetPreset.id);
+        } else {
+          udpBridge.sendCommand({ type: 'set_override', enabled: true });
+        }
+      } else {
+        walkaroundPaused = true;
+        inputManager.setNativeViewPaused(true);
+        udpBridge.sendCommand({ type: 'dcs_view', view: 'walkaround', skipCommand: true });
+      }
+      return;
+    }
+    walkaroundPaused = false;
     inputManager.setNativeViewPaused(true);
     udpBridge.sendCommand({ type: 'dcs_view', view });
   });
@@ -782,10 +903,21 @@ function registerIpcHandlers(): void {
     inputManager.cancelRecording();
   });
 
-  ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => {
+  ipcMain.handle('settings:update', async (_e, partial: Partial<AppSettings>) => {
     const prev = store.getSettings();
     const wasShowingCompact = prev.onboardingCompleted && prev.compactMode;
     const updated = store.updateSettings(partial);
+    if (!updated.autoCloseWithDcs && autoCloseTimer) {
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = null;
+    }
+    if (
+      watcherService &&
+      (partial.autoLaunchWithDcs !== undefined ||
+        updated.autoLaunchWithDcs !== prev.autoLaunchWithDcs)
+    ) {
+      cachedWatcherStatus = await watcherService.sync(updated.autoLaunchWithDcs);
+    }
     udpBridge.updateSettings(updated);
     sendLuaSettings(updated);
     syncInputConfig();
@@ -872,15 +1004,40 @@ function registerIpcHandlers(): void {
       }
     }
   );
+
+  ipcMain.handle('updater:check', () => updaterService.checkForUpdates(true));
+  ipcMain.handle('updater:download', () => updaterService.downloadUpdate());
+  ipcMain.handle('updater:install', () => updaterService.quitAndInstall());
+  ipcMain.handle('updater:openReleasePage', () => updaterService.openReleasePage());
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
   store = new ProfileStore(app.getPath('userData'));
   const settings = store.getSettings();
   if (settings.onboardingCompleted && settings.startupMode === 'full' && settings.compactMode) {
     store.updateSettings({ compactMode: false });
   }
   DcsInstaller.syncInstalled(settings.customDcsPath);
+
+  watcherService = new DcsWatcherService(app.getPath('userData'), {
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    isPackaged: app.isPackaged,
+  });
+  cachedWatcherStatus = await watcherService.sync(settings.autoLaunchWithDcs);
+
+  updaterService = new AppUpdaterService();
+  updaterService.init();
+  updaterService.on('status', (st) => {
+    mainWindow?.webContents.send('event:updateStatus', st);
+  });
+  if (settings.autoCheckUpdates ?? true) {
+    startupUpdateTimer = setTimeout(() => {
+      startupUpdateTimer = null;
+      updaterService.checkForUpdates(false);
+    }, 8000);
+  }
 
   udpBridge = new UdpBridge(settings);
   inputManager = new InputManager(store.getKeybinds(), settings);
@@ -889,6 +1046,9 @@ app.whenReady().then(() => {
   udpBridge.on('telemetry', (telemetry: DcsTelemetry) => {
     const justConnected = telemetry.connected && !wasTelemetryConnected;
     wasTelemetryConnected = telemetry.connected;
+    if (telemetry.connected) {
+      sawDcsRunningThisSession = true;
+    }
 
     if (
       telemetry.connected &&
@@ -926,7 +1086,44 @@ app.whenReady().then(() => {
   });
 
   inputManager.on('native_dcs_view_key', (view: DcsNativeView) => {
+    walkaroundPaused = false;
     udpBridge.sendCommand({ type: 'dcs_view', view, skipCommand: true });
+  });
+
+  inputManager.on('seat_key_pressed', (seat: number) => {
+    const settings = store.getSettings();
+    if (!settings.autoPauseWalkaroundSeats || !isWalkaroundAircraft(activeAircraftId)) {
+      return;
+    }
+    const t = udpBridge.getTelemetry();
+    if (seat >= 3 && seat <= 5) {
+      if (t.overrideActive && t.activeMode === 'internal') {
+        walkaroundPaused = true;
+        inputManager.setNativeViewPaused(true);
+        udpBridge.sendCommand({
+          type: 'dcs_view',
+          view: 'walkaround',
+          skipCommand: true,
+        });
+      }
+    } else if (seat === 1 && walkaroundPaused) {
+      walkaroundPaused = false;
+      inputManager.setNativeViewPaused(false);
+      const returnAircraft = activeAircraftId;
+      const returnPresetId = lastActivatedPresetId;
+      setTimeout(() => {
+        if (walkaroundPaused) return;
+        const profile = store.getOrCreateProfile(returnAircraft);
+        const target = profile.presets.find(
+          (p) => p.id === returnPresetId && p.mode === 'internal'
+        );
+        if (target) {
+          activatePreset(returnAircraft, target.id);
+        } else {
+          udpBridge.sendCommand({ type: 'set_override', enabled: true });
+        }
+      }, 120);
+    }
   });
 
   inputManager.on('trigger_preset_cycle', (presetIds: string[]) => {
@@ -949,6 +1146,8 @@ app.whenReady().then(() => {
     const t = udpBridge.getTelemetry();
     switch (action) {
       case 'resetCamera':
+        walkaroundPaused = false;
+        inputManager.setNativeViewPaused(false);
         udpBridge.sendCommand({ type: 'reset_camera' });
         break;
       case 'toggleHeadtracker':
@@ -961,27 +1160,10 @@ app.whenReady().then(() => {
         toggleOverlayWindow();
         break;
       case 'capturePreset':
-        captureCurrentToPreset(t.activeMode, t.attachMode).then((pose) => {
-          const profile = store.getOrCreateProfile(activeAircraftId);
-          const count = profile.presets.filter((p) => p.mode === t.activeMode).length + 1;
-          const preset: CameraPreset = {
-            id: `preset-${Date.now()}`,
-            name: `${t.activeMode === 'internal' ? 'Cockpit' : 'External'} ${count}`,
-            mode: t.activeMode,
-            attachMode: t.attachMode,
-            pose,
-            transitionDurationMs: store.getSettings().defaultTransitionMs,
-            easing: store.getSettings().defaultEasing,
-            releaseToHeadtracker: false,
-            includeInCycle: true,
-            binding: null,
-            order: count - 1,
-          };
-          store.upsertPreset(activeAircraftId, preset);
-          syncInputConfig();
-          broadcastState();
-          activatePreset(activeAircraftId, preset.id);
-        });
+        captureAndActivatePreset(t.activeMode, t.attachMode);
+        break;
+      case 'dropStaticCam':
+        triggerStaticWorldCam();
         break;
       case 'nextInternal':
         cyclePreset('internal', 1);
@@ -1015,6 +1197,31 @@ app.whenReady().then(() => {
   });
 
   inputManager.on('status', (st) => {
+    if (st.dcsRunning) {
+      sawDcsRunningThisSession = true;
+      if (autoCloseTimer) {
+        clearTimeout(autoCloseTimer);
+        autoCloseTimer = null;
+      }
+    } else if (sawDcsRunningThisSession && store.getSettings().autoCloseWithDcs) {
+      if (!autoCloseTimer) {
+        autoCloseTimer = setTimeout(() => {
+          autoCloseTimer = null;
+          if (
+            store.getSettings().autoCloseWithDcs &&
+            !inputManager.getStatus().dcsRunning
+          ) {
+            app.quit();
+          }
+        }, 5000);
+      }
+    }
+
+    if (st.dcsFocused && !prevDcsFocused && externalActivatedWhileUnfocused) {
+      externalActivatedWhileUnfocused = false;
+      udpBridge.sendCommand({ type: 'recalibrate_external_zoom' });
+    }
+    prevDcsFocused = st.dcsFocused;
     syncOverlayTopMost();
     mainWindow?.webContents.send('event:inputStatus', st);
   });
@@ -1029,6 +1236,14 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  if (startupUpdateTimer) {
+    clearTimeout(startupUpdateTimer);
+    startupUpdateTimer = null;
+  }
+  if (autoCloseTimer) {
+    clearTimeout(autoCloseTimer);
+    autoCloseTimer = null;
+  }
   inputManager?.stop();
   udpBridge?.stop();
 });

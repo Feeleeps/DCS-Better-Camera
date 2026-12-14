@@ -706,8 +706,8 @@ local function switchDcsView(mode, now)
         state.extResetWaitUntil = 0
         state.extFov = EXT_FOV_DEFAULT
         LoSetCommand(cmdIds.iCommandViewFree or 16)
-        -- Wait briefly so DCS switches to F11 Free Camera before LoSetCameraPosition runs
-        state.f11ReadyTime = (now or 0) + 0.16
+        -- Wait briefly so DCS switches to F11 Free Camera before 338 reset & LoSetCameraPosition run
+        state.f11ReadyTime = (now or 0) + 0.22
         dcsLog("Switched view -> External (F11)")
     end
 end
@@ -810,6 +810,30 @@ local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
     stepExternalZoom(dt or 0.016, zoomTargetFov, now)
 end
 
+local function computeTailStaticWorldPose(selfData, fov)
+    local f = fov or 65
+    local rel = { x = -28, y = 7, z = 0, yaw = 0, pitch = -12, roll = 0, fov = f }
+    local worldCam = localToWorldPose(selfData, rel, "external", "horizon")
+    return worldToLocalPose(selfData, worldCam, "external", "free", f)
+end
+
+local function ensureFreeWorldPose(targetPose)
+    local selfData = LoGetSelfData and LoGetSelfData() or nil
+    if not selfData or not selfData.Position then return end
+    local nearOrigin = (math.abs(targetPose.x) < 150 and math.abs(targetPose.z) < 150)
+    local acFarFromOrigin = (math.abs(selfData.Position.x) > 500 or math.abs(selfData.Position.z) > 500)
+    local unplaced = (math.abs(targetPose.x) < 1 and math.abs(targetPose.z) < 1)
+    if unplaced or (nearOrigin and acFarFromOrigin) then
+        local spawn = computeTailStaticWorldPose(selfData, targetPose.fov or 65)
+        targetPose.x = spawn.x
+        targetPose.y = spawn.y
+        targetPose.z = spawn.z
+        targetPose.yaw = spawn.yaw
+        targetPose.pitch = spawn.pitch
+        targetPose.roll = spawn.roll
+    end
+end
+
 local function handleMessage(msg, now)
     local mtype = msg.type
     if mtype == "ping" then
@@ -839,17 +863,24 @@ local function handleMessage(msg, now)
         local targetPose = clonePose(msg.pose)
         state.presetPose = clonePose(targetPose)
 
-        if modeChanged or leavingNative or (newMode == "external" and newAttach ~= state.attachMode) then
+        if modeChanged or leavingNative then
             state.activeMode = newMode
             state.attachMode = newAttach
             switchDcsView(newMode, now)
             if newMode == "external" and newAttach == "free" then
-                local selfData = LoGetSelfData and LoGetSelfData() or nil
-                if selfData and selfData.Position and math.abs(targetPose.x) < 1 and math.abs(targetPose.z) < 1 then
-                    targetPose.x = selfData.Position.x - 15
-                    targetPose.y = selfData.Position.y + 5
-                    targetPose.z = selfData.Position.z - 15
-                end
+                ensureFreeWorldPose(targetPose)
+            end
+            state.pose = clonePose(targetPose)
+            state.transition = nil
+            if msg.releaseToHeadtracker then
+                state.headtrackerHandoff = true
+            end
+        elseif newMode == "external" and newAttach ~= state.attachMode then
+            -- Already in F11 External: switch attach coordinate basis cleanly without re-firing F11 or 338 reset
+            state.activeMode = newMode
+            state.attachMode = newAttach
+            if newAttach == "free" then
+                ensureFreeWorldPose(targetPose)
             end
             state.pose = clonePose(targetPose)
             state.transition = nil
@@ -859,11 +890,6 @@ local function handleMessage(msg, now)
         else
             state.activeMode = newMode
             state.attachMode = newAttach
-            if newMode == "external" then
-                stopExternalZoom()
-                state.extNeedsReset = true
-                state.extResetWaitUntil = 0
-            end
             local dur = (msg.transitionDurationMs or 600) / 1000.0
             if dur <= 0.01 then
                 state.pose = clonePose(targetPose)
@@ -907,6 +933,34 @@ local function handleMessage(msg, now)
         state.vel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
         state.targetVel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
         state.pose = clonePose(msg.pose)
+    elseif mtype == "drop_static_cam" then
+        local selfData = LoGetSelfData and LoGetSelfData() or nil
+        if selfData and selfData.Position then
+            local wasExternal = (state.activeMode == "external")
+            local leavingNative = (state.nativeView ~= nil) or (not state.overrideActive)
+            state.minFov = msg.minFov or state.minFov
+            state.maxFov = msg.maxFov or state.maxFov
+            if type(msg.autoHideExternalInfoBar) == "boolean" then
+                state.autoHideExternalInfoBar = msg.autoHideExternalInfoBar
+            end
+            local staticPose = computeTailStaticWorldPose(selfData, 65)
+            state.activePresetId = nil
+            state.nativeView = nil
+            state.overrideActive = true
+            state.headtrackerHandoff = false
+            state.transition = nil
+            state.vel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
+            state.targetVel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
+            state.activeMode = "external"
+            state.attachMode = "free"
+            state.presetPose = clonePose(staticPose)
+            state.pose = clonePose(staticPose)
+            if not wasExternal or leavingNative then
+                switchDcsView("external", now)
+            end
+            sendTelemetry(now)
+            dcsLog("Dropped temporary static world camera behind/above aircraft tail")
+        end
     elseif mtype == "dcs_view" then
         local view = msg.view
         local viewCmdMap = {
@@ -927,7 +981,9 @@ local function handleMessage(msg, now)
         state.headtrackerHandoff = false
         state.activePresetId = nil
         state.nativeView = view
-        if not msg.skipCommand and LoSetCommand and viewCmdMap[view] then
+        if view == "walkaround" then
+            dcsLog("Paused Better Camera override for Walkaround / Crew Seat")
+        elseif not msg.skipCommand and LoSetCommand and viewCmdMap[view] then
             pcall(LoSetCommand, viewCmdMap[view])
             dcsLog("Switched to native DCS view -> " .. tostring(view))
         end
@@ -962,6 +1018,12 @@ local function handleMessage(msg, now)
             state.autoHideExternalInfoBar = msg.autoHideExternalInfoBar
         end
         if msg.effects then applyEffectsMsg(msg.effects) end
+    elseif mtype == "recalibrate_external_zoom" then
+        if state.activeMode == "external" and state.overrideActive and not state.nativeView then
+            stopExternalZoom()
+            state.extNeedsReset = true
+            state.extResetWaitUntil = 0
+        end
     elseif mtype == "set_headtracker_handoff" then
         state.headtrackerHandoff = msg.enabled == true
         if state.headtrackerHandoff then

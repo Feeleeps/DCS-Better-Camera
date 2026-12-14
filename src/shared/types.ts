@@ -6,7 +6,7 @@ export type ExternalAttachMode = 'rigid' | 'horizon' | 'orbit' | 'free';
 
 export type EasingType = 'linear' | 'easeInOut' | 'smoothDamp';
 
-export type DcsNativeView = 'f3' | 'f5' | 'f6' | 'f7' | 'f9' | 'f10' | 'f11' | 'f12';
+export type DcsNativeView = 'f3' | 'f5' | 'f6' | 'f7' | 'f9' | 'f10' | 'f11' | 'f12' | 'walkaround';
 
 export interface CameraPose {
   x: number;
@@ -161,7 +161,8 @@ export type ManipulationAction =
   | 'nextInternal'
   | 'prevInternal'
   | 'nextExternal'
-  | 'prevExternal';
+  | 'prevExternal'
+  | 'dropStaticCam';
 
 export type KeybindMap = Record<ManipulationAction, InputBinding | null>;
 
@@ -177,6 +178,7 @@ export interface AppSettings {
   slowMultiplier: number;
   inertia: number;
   mouseSensitivity: number;
+  mouseLookDeadzonePx: number;
   invertMouseX: boolean;
   invertMouseY: boolean;
   invertWheelZoom: boolean;
@@ -192,6 +194,10 @@ export interface AppSettings {
   onboardingCompleted: boolean;
   showExactMetrics: boolean;
   autoHideExternalInfoBar: boolean;
+  autoPauseWalkaroundSeats: boolean;
+  autoLaunchWithDcs: boolean;
+  autoCloseWithDcs: boolean;
+  autoCheckUpdates: boolean;
   customDcsPath: string;
   effects: CameraEffectsSettings;
 }
@@ -276,6 +282,38 @@ export interface InputStatus {
   error: string | null;
 }
 
+export interface DcsWatcherStatus {
+  supported: boolean;
+  enabled: boolean;
+  running: boolean;
+  startupRegistered: boolean;
+  pid: number | null;
+  scriptPath: string | null;
+  error: string | null;
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'up_to_date'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+  | 'unsupported';
+
+export interface AppUpdateStatus {
+  phase: UpdatePhase;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseNotes: string | null;
+  downloadPercent: number | null;
+  isPortable: boolean;
+  releaseUrl: string;
+  lastCheckedAt: string | null;
+  error: string | null;
+}
+
 export interface AppBootstrapState {
   profiles: Record<string, AircraftProfile>;
   activeAircraftId: string;
@@ -284,6 +322,8 @@ export interface AppBootstrapState {
   telemetry: DcsTelemetry;
   installations: DcsInstallation[];
   inputStatus: InputStatus;
+  watcherStatus: DcsWatcherStatus;
+  updateStatus: AppUpdateStatus;
   overlayVisible: boolean;
   dcsClashes: DcsKeyClash[];
 }

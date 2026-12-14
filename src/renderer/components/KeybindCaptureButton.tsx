@@ -31,29 +31,29 @@ export const KeybindCaptureButton: React.FC<Props> = ({
   const hasWarning = Boolean(conflictLabel || dcsClashLabel);
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-2">
       <button
         onClick={() => (isRecording ? cancelRecording() : startRecording(target))}
-        className={`px-2.5 py-1 rounded-md text-xs font-mono-tabular transition-all cursor-pointer border min-w-[130px] text-center ${
+        className={`px-3 py-1 rounded-[6px] text-xs font-mono-tabular transition-colors duration-150 cursor-pointer border min-w-32 text-center ${
           isRecording
-            ? 'bg-sky-500/20 text-sky-300 border-sky-400 animate-pulse'
+            ? 'bg-sky-500/15 text-sky-300 border-sky-400/70'
             : hasWarning && binding
-              ? 'bg-amber-500/10 text-amber-200 border-amber-500/50 hover:border-amber-400'
+              ? 'bg-amber-500/10 text-amber-200 border-amber-500/40 hover:border-amber-400/60'
               : binding
-                ? 'bg-slate-900 text-slate-200 border-slate-700 hover:border-sky-500/60'
-                : 'bg-slate-900/50 text-slate-500 border-slate-800 hover:text-slate-300 hover:border-slate-700'
+                ? 'bg-[#232325] text-[#EDEDED] border-[#EDEDED]/[0.12] hover:border-[#EDEDED]/[0.24]'
+                : 'bg-[#141415] text-[#85858B] border-[#EDEDED]/[0.08] hover:text-[#A1A1A6] hover:border-[#EDEDED]/[0.16]'
         }`}
       >
-        {isRecording ? 'Press input... (Esc)' : binding ? binding.display : 'Unbound'}
+        {isRecording ? 'Press input (Esc)' : binding ? binding.display : 'Unbound'}
       </button>
 
       {binding && !isRecording && (
         <button
           onClick={onClear}
           title="Clear binding"
-          className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+          className="p-1 rounded-[6px] text-[#85858B] hover:text-[#E5484D] hover:bg-[#E5484D]/10 transition-colors duration-150 cursor-pointer"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3.5 h-3.5" strokeWidth={1.5} />
         </button>
       )}
 
@@ -62,16 +62,16 @@ export const KeybindCaptureButton: React.FC<Props> = ({
           title={`App conflict with: ${conflictLabel}`}
           className="text-amber-400 flex items-center"
         >
-          <AlertTriangle className="w-3.5 h-3.5" />
+          <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.5} />
         </span>
       )}
 
       {dcsClashLabel && (
         <span
           title={`Clashes with DCS binding: ${dcsClashLabel}`}
-          className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-[10px] font-medium text-amber-300 flex items-center gap-1 whitespace-nowrap"
+          className="px-2 py-0.5 rounded-[6px] bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-300 flex items-center gap-1 whitespace-nowrap"
         >
-          <AlertTriangle className="w-3 h-3 shrink-0" />
+          <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={1.5} />
           DCS: {dcsClashLabel}
         </span>
       )}

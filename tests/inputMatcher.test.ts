@@ -6,6 +6,7 @@ import {
 } from '../src/shared/inputMatcher';
 import { DEFAULT_KEYBINDS, createStarterPresets } from '../src/shared/defaults';
 import { InputBinding } from '../src/shared/types';
+import { MouseLookDragFilter } from '../src/main/input/InputManager';
 
 describe('inputMatcher', () => {
   it('compares modifiers regardless of order', () => {
@@ -61,5 +62,23 @@ describe('inputMatcher', () => {
     presets[1].binding = { ...shared };
     const conflicts = findBindingConflicts(DEFAULT_KEYBINDS, presets);
     expect(conflicts.length).toBe(0);
+  });
+
+  it('filters small switch-click mouse jitter until drag passes deadzone threshold', () => {
+    const filter = new MouseLookDragFilter();
+    // Clicking a cockpit switch with slight hand tremor stays at 0
+    expect(filter.feed(true, 3, -2, 8)).toEqual({ dx: 0, dy: 0 });
+    expect(filter.feed(true, -2, 1, 8)).toEqual({ dx: 0, dy: 0 });
+    // Release resets state
+    expect(filter.feed(false, 0, 0, 8)).toEqual({ dx: 0, dy: 0 });
+
+    // Intentional drag crosses 8px threshold without snapping, then streams deltas
+    expect(filter.feed(true, 5, 0, 8)).toEqual({ dx: 0, dy: 0 });
+    expect(filter.feed(true, 5, 0, 8)).toEqual({ dx: 0, dy: 0 }); // crosses 8px
+    expect(filter.feed(true, 4, -3, 8)).toEqual({ dx: 4, dy: -3 });
+
+    // 0px deadzone engages immediately
+    filter.reset();
+    expect(filter.feed(true, 2, -1, 0)).toEqual({ dx: 2, dy: -1 });
   });
 });

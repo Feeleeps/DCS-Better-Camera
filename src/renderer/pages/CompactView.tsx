@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Camera,
+  MapPin,
   Maximize2,
   RefreshCw,
   RotateCcw,
@@ -17,6 +18,7 @@ export const CompactView: React.FC = () => {
     telemetry,
     activatePreset,
     captureAsNewPreset,
+    dropStaticWorldCam,
     updatePresetFromCurrent,
     activateDcsView,
     resetCamera,
@@ -44,6 +46,14 @@ export const CompactView: React.FC = () => {
     return presets.find((p) => p.id === id) ?? null;
   }, [presets, telemetry.activePresetId, selectedPresetId]);
 
+  const isStaticWorldActive = Boolean(
+    telemetry.overrideActive &&
+      !telemetry.nativeView &&
+      telemetry.activeMode === 'external' &&
+      telemetry.attachMode === 'free' &&
+      !telemetry.activePresetId
+  );
+
   const renderItem = (preset: CameraPreset) => {
     const isActive = (telemetry.activePresetId ?? selectedPresetId) === preset.id;
     const isInt = preset.mode === 'internal';
@@ -51,12 +61,12 @@ export const CompactView: React.FC = () => {
       <button
         key={preset.id}
         onClick={() => activatePreset(preset.id)}
-        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors duration-150 cursor-pointer ${
           isActive
             ? isInt
-              ? 'bg-sky-500/15 border-sky-400/60 text-slate-100'
-              : 'bg-amber-500/15 border-amber-400/60 text-slate-100'
-            : 'bg-[#121826]/90 border-slate-800/80 hover:border-slate-700 text-slate-300'
+              ? 'bg-[#232325] border-sky-400/50 text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+              : 'bg-[#232325] border-amber-400/50 text-[#EDEDED] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+            : 'bg-[#19191B] border-[#EDEDED]/[0.08] hover:border-[#EDEDED]/[0.16] text-[#A1A1A6] hover:text-[#EDEDED]'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -67,22 +77,18 @@ export const CompactView: React.FC = () => {
           />
           <span className="text-xs font-medium truncate">{preset.name}</span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isInt ? (
-            getPresetInternalViewType(preset) === 'instrument' && (
-              <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300/90">
-                Mounted
-              </span>
-            )
-          ) : (
-            <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300/80">
-              {preset.attachMode}
-            </span>
-          )}
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[11px] text-[#85858B]">
+            {isInt
+              ? getPresetInternalViewType(preset) === 'instrument'
+                ? 'Mounted'
+                : ''
+              : preset.attachMode}
+          </span>
           {preset.binding && (
-            <span className="text-[10px] font-mono-tabular px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-slate-300">
+            <kbd className="text-[11px] font-mono-tabular px-1.5 py-0.5 rounded-[4px] bg-[#141415] border border-[#EDEDED]/[0.1] text-[#A1A1A6]">
               {preset.binding.display}
-            </span>
+            </kbd>
           )}
         </div>
       </button>
@@ -90,18 +96,31 @@ export const CompactView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#0B0F17]">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#141415]">
       {/* Quick Actions */}
-      <div className="p-2.5 border-b border-slate-800/80 bg-[#0F1522]/70 space-y-2 shrink-0">
-        <div className="flex items-center gap-1.5">
+      <div className="p-3 border-b border-[#EDEDED]/[0.08] bg-[#0F0F10] space-y-2 shrink-0">
+        <div className="flex items-center gap-2">
           <button
             onClick={() =>
               captureAsNewPreset(telemetry.activeMode, telemetry.attachMode)
             }
-            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] font-medium text-xs transition-colors duration-150 active:scale-[0.98] cursor-pointer"
           >
-            <Camera className="w-3.5 h-3.5" />
-            Capture View
+            <Camera className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Capture view
+          </button>
+
+          <button
+            onClick={dropStaticWorldCam}
+            title="Drop temporary static camera above and behind the tail (session-only)"
+            className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
+              isStaticWorldActive
+                ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                : 'bg-[#232325] hover:bg-[#2C2C30] border-[#EDEDED]/[0.1] text-[#EDEDED]'
+            }`}
+          >
+            <MapPin className={`w-3.5 h-3.5 ${isStaticWorldActive ? 'text-amber-300' : 'text-[#A1A1A6]'}`} strokeWidth={1.5} />
+            Static
           </button>
 
           <button
@@ -112,27 +131,27 @@ export const CompactView: React.FC = () => {
                 ? `Update "${activePreset.name}" from current camera`
                 : 'Select a view first'
             }
-            className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-sky-300 cursor-pointer disabled:opacity-40"
+            className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer disabled:opacity-40"
           >
-            <RefreshCw className="w-3 h-3" />
+            <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
             Update
           </button>
 
           <button
             onClick={resetCamera}
             title="Reset camera to active preset"
-            className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
 
           <button
             onClick={() => setHeadtrackerHandoff(!telemetry.headtrackerHandoff)}
-            title="Toggle TrackIR Hand-off"
-            className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
+            title="Toggle TrackIR hand-off"
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors duration-150 cursor-pointer ${
               telemetry.headtrackerHandoff
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                : 'bg-[#19191B] text-[#85858B] border-[#EDEDED]/[0.08] hover:text-[#EDEDED]'
             }`}
           >
             {telemetry.headtrackerHandoff ? 'TrackIR' : 'Locked'}
@@ -140,7 +159,7 @@ export const CompactView: React.FC = () => {
         </div>
 
         {/* Filter Pills */}
-        <div className="grid grid-cols-3 gap-1 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800">
+        <div className="grid grid-cols-3 gap-1 bg-[#19191B] p-1 rounded-lg border border-[#EDEDED]/[0.08]">
           {(
             [
               { id: 'all', label: `All (${presets.length})` },
@@ -151,10 +170,10 @@ export const CompactView: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setFilter(tab.id)}
-              className={`py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`py-1 rounded-[6px] text-[11px] font-medium cursor-pointer transition-colors duration-150 ${
                 filter === tab.id
-                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-[#232325] text-[#EDEDED]'
+                  : 'text-[#85858B] hover:text-[#EDEDED]'
               }`}
             >
               {tab.label}
@@ -172,58 +191,71 @@ export const CompactView: React.FC = () => {
                 key={v.id}
                 onClick={() => activateDcsView(v.id)}
                 title={v.title}
-                className={`flex-auto px-2 py-1 rounded-md text-[10px] font-medium whitespace-nowrap border transition-colors cursor-pointer ${
+                className={`flex-auto px-2 py-1 rounded-[6px] text-[11px] font-medium whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-slate-100'
+                    ? 'bg-[#4CC38A]/15 text-[#4CC38A] border-[#4CC38A]/35'
+                    : 'bg-[#19191B] text-[#A1A1A6] border-[#EDEDED]/[0.08] hover:border-[#EDEDED]/[0.16] hover:text-[#EDEDED]'
                 }`}
               >
                 {v.label}
               </button>
             );
           })}
+          <button
+            onClick={() => activateDcsView('walkaround')}
+            title="Pause/resume Better Camera override for Walkaround and Crew Seats (3/4/5)"
+            className={`flex-auto px-2 py-1 rounded-[6px] text-[11px] font-medium whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+              !telemetry.overrideActive && telemetry.nativeView === 'walkaround'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                : 'bg-[#19191B] text-[#A1A1A6] border-[#EDEDED]/[0.08] hover:border-[#EDEDED]/[0.16] hover:text-[#EDEDED]'
+            }`}
+          >
+            Walkaround
+          </button>
         </div>
       </div>
 
       {/* Camera List */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
         {(filter === 'all' || filter === 'internal') && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {filter === 'all' && (
-              <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+              <div className="px-1 text-xs font-medium text-[#A1A1A6] flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
                 Internal
               </div>
             )}
             {internal.map(renderItem)}
             {internal.length === 0 && (
-              <p className="text-center text-xs text-slate-500 py-3">No internal views.</p>
+              <p className="text-center text-xs text-[#85858B] py-3">No internal views</p>
             )}
           </div>
         )}
 
         {(filter === 'all' || filter === 'external') && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {filter === 'all' && (
-              <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+              <div className="px-1 text-xs font-medium text-[#A1A1A6] flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                 External
               </div>
             )}
             {external.map(renderItem)}
             {external.length === 0 && (
-              <p className="text-center text-xs text-slate-500 py-3">No external views.</p>
+              <p className="text-center text-xs text-[#85858B] py-3">No external views</p>
             )}
           </div>
         )}
       </div>
 
       {/* Footer: Switch to Full UI */}
-      <div className="px-2.5 py-2 border-t border-slate-800/80 bg-[#0F1522]/70 shrink-0">
+      <div className="px-3 py-2 border-t border-[#EDEDED]/[0.08] bg-[#0F0F10] shrink-0">
         <button
           onClick={() => updateSettings({ compactMode: false })}
-          className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 hover:text-slate-100 flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
         >
-          <Maximize2 className="w-3 h-3 text-sky-400" />
-          Open Full UI to tune views & keybinds
+          <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Open full editor
         </button>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Camera,
+  Download,
   Keyboard,
   Maximize2,
   Minimize2,
@@ -21,53 +22,55 @@ export const TitleBar: React.FC = () => {
     setActiveTab,
     telemetry,
     inputStatus,
+    updateStatus,
     settings,
     profiles,
     activeAircraftId,
     setActiveAircraft,
     setHeadtrackerHandoff,
     updateSettings,
+    installUpdate,
   } = useAppStore();
 
   const tabs: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'cameras', label: 'Cameras', icon: <Camera className="w-3.5 h-3.5" /> },
-    { id: 'keybinds', label: 'Keybinds', icon: <Keyboard className="w-3.5 h-3.5" /> },
-    { id: 'settings', label: 'Settings', icon: <Sliders className="w-3.5 h-3.5" /> },
-    { id: 'setup', label: 'Setup', icon: <Wrench className="w-3.5 h-3.5" /> },
+    { id: 'cameras', label: 'Cameras', icon: <Camera className="w-4 h-4" strokeWidth={1.5} /> },
+    { id: 'keybinds', label: 'Keybinds', icon: <Keyboard className="w-4 h-4" strokeWidth={1.5} /> },
+    { id: 'settings', label: 'Settings', icon: <Sliders className="w-4 h-4" strokeWidth={1.5} /> },
+    { id: 'setup', label: 'Setup', icon: <Wrench className="w-4 h-4" strokeWidth={1.5} /> },
   ];
 
   const profileList = Object.values(profiles);
   const onboarding = !settings.onboardingCompleted;
 
   return (
-    <header className="h-11 bg-[#0F1522] border-b border-slate-800/80 flex items-center justify-between px-3 drag-region shrink-0">
+    <header className="h-12 bg-[#0F0F10] border-b border-[#EDEDED]/[0.08] flex items-center justify-between px-3 drag-region shrink-0">
       {/* Left: Brand + Nav Tabs */}
       <div className="flex items-center gap-3 no-drag min-w-0">
         <div className="flex items-center gap-2 pr-1">
           <AppLogo className="w-6 h-6 shrink-0" />
           {(onboarding || !settings.compactMode) && (
-            <span className="text-xs font-bold tracking-wide text-slate-100 whitespace-nowrap">
+            <span className="text-[13px] font-medium text-[#EDEDED] whitespace-nowrap">
               DCS Better Camera
             </span>
           )}
         </div>
 
         {!onboarding && !settings.compactMode && (
-          <nav className="flex items-center gap-0.5 bg-slate-900/80 p-0.5 rounded-lg border border-slate-800">
+          <nav className="flex items-center gap-1 bg-[#19191B] p-1 rounded-lg border border-[#EDEDED]/[0.08]">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                  className={`flex items-center gap-2 px-3 py-1 rounded-[6px] text-xs font-medium transition-colors duration-150 cursor-pointer ${
                     active
-                      ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      ? 'bg-[#232325] text-[#EDEDED] border border-[#EDEDED]/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                      : 'text-[#85858B] hover:text-[#EDEDED] border border-transparent'
                   }`}
                 >
                   {tab.icon}
-                  {tab.label}
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
@@ -76,19 +79,19 @@ export const TitleBar: React.FC = () => {
       </div>
 
       {/* Right: Aircraft + Quick Controls + Window */}
-      <div className="flex items-center gap-1.5 no-drag shrink-0">
+      <div className="flex items-center gap-2 no-drag shrink-0">
         {!onboarding && (
-          <div className="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 rounded-lg px-2 py-1">
-            <Plane className="w-3 h-3 text-sky-400 shrink-0" />
+          <div className="flex items-center gap-2 bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-lg px-2 py-1">
+            <Plane className="w-3.5 h-3.5 text-[#85858B] shrink-0" strokeWidth={1.5} />
             <select
               value={activeAircraftId}
               onChange={(e) => setActiveAircraft(e.target.value)}
-              className={`bg-transparent text-xs font-medium text-slate-200 focus:outline-none cursor-pointer ${
-                settings.compactMode ? 'max-w-[105px]' : 'max-w-[160px]'
+              className={`bg-transparent text-xs font-medium text-[#EDEDED] focus:outline-none cursor-pointer ${
+                settings.compactMode ? 'max-w-28' : 'max-w-40'
               }`}
             >
               {profileList.map((p) => (
-                <option key={p.aircraftId} value={p.aircraftId} className="bg-slate-900">
+                <option key={p.aircraftId} value={p.aircraftId} className="bg-[#19191B] text-[#EDEDED]">
                   {p.displayName}
                 </option>
               ))}
@@ -99,40 +102,71 @@ export const TitleBar: React.FC = () => {
         {!onboarding && !settings.compactMode && (
           <button
             onClick={() => setHeadtrackerHandoff(!telemetry.headtrackerHandoff)}
-            title="Toggle TrackIR Hand-off"
-            className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
+            title="Toggle TrackIR hand-off"
+            className={`flex items-center gap-2 px-2 py-1 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer ${
               telemetry.headtrackerHandoff
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-700'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                : 'bg-[#19191B] text-[#A1A1A6] border-[#EDEDED]/[0.08] hover:text-[#EDEDED] hover:border-[#EDEDED]/[0.16]'
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                telemetry.headtrackerHandoff ? 'bg-amber-400' : 'bg-slate-500'
+                telemetry.headtrackerHandoff ? 'bg-amber-400' : 'bg-[#85858B]'
               }`}
             />
             {telemetry.headtrackerHandoff ? 'TrackIR' : 'Locked'}
           </button>
         )}
 
+        {!onboarding &&
+          !settings.compactMode &&
+          (updateStatus.phase === 'available' ||
+            updateStatus.phase === 'downloading' ||
+            updateStatus.phase === 'downloaded') && (
+            <button
+              onClick={() => {
+                if (updateStatus.phase === 'downloaded') {
+                  installUpdate();
+                } else {
+                  setActiveTab('settings');
+                }
+              }}
+              title={
+                updateStatus.phase === 'downloaded'
+                  ? `Restart and install v${updateStatus.latestVersion}`
+                  : `Update v${updateStatus.latestVersion} available`
+              }
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                updateStatus.phase === 'downloaded'
+                  ? 'bg-[#EDEDED] hover:bg-white text-[#0F0F10] border-transparent'
+                  : 'bg-[#19191B] hover:bg-[#232325] text-sky-300 border-sky-400/35'
+              }`}
+            >
+              <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>
+                {updateStatus.phase === 'downloaded'
+                  ? 'Restart to update'
+                  : updateStatus.phase === 'downloading'
+                    ? `${updateStatus.downloadPercent ?? 0}%`
+                    : `v${updateStatus.latestVersion}`}
+              </span>
+            </button>
+          )}
+
         {!onboarding && (
           <button
             onClick={() => updateSettings({ compactMode: !settings.compactMode })}
             title={settings.compactMode ? 'Switch to Full UI' : 'Switch to Compact UI'}
-            className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-all cursor-pointer ${
-              settings.compactMode
-                ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:text-slate-100'
-            }`}
+            className="flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer bg-[#19191B] text-[#A1A1A6] border-[#EDEDED]/[0.08] hover:text-[#EDEDED] hover:border-[#EDEDED]/[0.16]"
           >
             {settings.compactMode ? (
               <>
-                <Maximize2 className="w-3 h-3" />
+                <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span>Full</span>
               </>
             ) : (
               <>
-                <Minimize2 className="w-3 h-3" />
+                <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span>Compact</span>
               </>
             )}
@@ -143,13 +177,13 @@ export const TitleBar: React.FC = () => {
           <button
             onClick={() => updateSettings({ alwaysOnTop: !settings.alwaysOnTop })}
             title={settings.alwaysOnTop ? 'Unpin window from top' : 'Pin window always on top'}
-            className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+            className={`p-1.5 rounded-lg border transition-colors duration-150 cursor-pointer ${
               settings.alwaysOnTop
-                ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                : 'bg-slate-900/90 text-slate-400 border-slate-800 hover:text-slate-200'
+                ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                : 'bg-[#19191B] text-[#85858B] border-[#EDEDED]/[0.08] hover:text-[#EDEDED]'
             }`}
           >
-            <Pin className="w-3.5 h-3.5" />
+            <Pin className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         )}
 
@@ -161,51 +195,48 @@ export const TitleBar: React.FC = () => {
                 ? 'DCS World is open (no flight loaded)'
                 : 'DCS World is not running'
           }
-          className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-semibold border ${
-            telemetry.connected
-              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-              : inputStatus.dcsRunning
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                : 'bg-slate-900 text-slate-500 border-slate-800'
-          }`}
+          className="flex items-center gap-2 px-2 py-1 rounded-lg text-[11px] font-medium border bg-[#19191B] border-[#EDEDED]/[0.08] text-[#A1A1A6]"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               telemetry.connected
-                ? 'bg-emerald-400 animate-pulse'
+                ? 'bg-[#4CC38A]'
                 : inputStatus.dcsRunning
-                  ? 'bg-amber-400'
-                  : 'bg-slate-600'
+                  ? 'bg-[#F59E0B]'
+                  : 'bg-[#52525B]'
             }`}
           />
-          {!settings.compactMode &&
-            (telemetry.connected
-              ? 'In Flight'
-              : inputStatus.dcsRunning
-                ? 'Sim Open'
-                : 'Offline')}
+          {!settings.compactMode && (
+            <span className={telemetry.connected ? 'text-[#EDEDED]' : 'text-[#85858B]'}>
+              {telemetry.connected
+                ? 'In flight'
+                : inputStatus.dcsRunning
+                  ? 'Sim open'
+                  : 'Offline'}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-0.5 pl-1 border-l border-slate-800">
+        <div className="flex items-center gap-1 pl-2 border-l border-[#EDEDED]/[0.08]">
           <button
             onClick={() => window.dcsCam.windowControl('minimize')}
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
+            className="p-1.5 rounded-[6px] hover:bg-[#232325] text-[#85858B] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
           >
-            <Minus className="w-3.5 h-3.5" />
+            <Minus className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
           {!onboarding && !settings.compactMode && (
             <button
               onClick={() => window.dcsCam.windowControl('maximize')}
-              className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
+              className="p-1.5 rounded-[6px] hover:bg-[#232325] text-[#85858B] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
             >
-              <Square className="w-3 h-3" />
+              <Square className="w-3 h-3" strokeWidth={1.5} />
             </button>
           )}
           <button
             onClick={() => window.dcsCam.windowControl('close')}
-            className="p-1.5 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 cursor-pointer"
+            className="p-1.5 rounded-[6px] hover:bg-[#E5484D]/20 text-[#85858B] hover:text-[#E5484D] transition-colors duration-150 cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
       </div>

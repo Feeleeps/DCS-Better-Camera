@@ -3,6 +3,7 @@ import {
   AircraftProfile,
   AppBootstrapState,
   AppSettings,
+  AppUpdateStatus,
   CameraMode,
   CameraPose,
   CameraPreset,
@@ -10,6 +11,7 @@ import {
   DcsKeyClash,
   DcsNativeView,
   DcsTelemetry,
+  DcsWatcherStatus,
   ExternalAttachMode,
   InputBinding,
   InputStatus,
@@ -19,6 +21,8 @@ import {
   RecordingTarget,
 } from '../../shared/types';
 import {
+  createDefaultUpdateStatus,
+  createDefaultWatcherStatus,
   createInitialTelemetry,
   DEFAULT_KEYBINDS,
   DEFAULT_SETTINGS,
@@ -44,6 +48,8 @@ interface AppStoreState {
   telemetry: DcsTelemetry;
   installations: DcsInstallation[];
   inputStatus: InputStatus;
+  watcherStatus: DcsWatcherStatus;
+  updateStatus: AppUpdateStatus;
   overlayVisible: boolean;
   dcsClashes: DcsKeyClash[];
   recordingTarget: RecordingTarget | null;
@@ -59,7 +65,12 @@ interface AppStoreState {
   reorderPresets: (mode: CameraMode, orderedIds: string[]) => Promise<void>;
   importStarterPresets: () => Promise<void>;
   importSnapViews: () => Promise<{ importedCount: number; sourcePath: string | null }>;
-  captureAsNewPreset: (mode: CameraMode, attachMode: ExternalAttachMode) => Promise<void>;
+  captureAsNewPreset: (
+    mode: CameraMode,
+    attachMode: ExternalAttachMode,
+    namePrefix?: string
+  ) => Promise<void>;
+  dropStaticWorldCam: () => Promise<void>;
   updatePresetFromCurrent: (preset: CameraPreset) => Promise<void>;
   streamLivePose: (
     mode: CameraMode,
@@ -76,6 +87,10 @@ interface AppStoreState {
   activateDcsView: (view: DcsNativeView) => Promise<void>;
   resetCamera: () => Promise<void>;
   toggleOverlay: () => Promise<void>;
+  checkForUpdates: () => Promise<void>;
+  downloadUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  openReleasePage: () => Promise<void>;
 }
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
@@ -95,6 +110,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     connectedJoysticks: [],
     error: null,
   },
+  watcherStatus: createDefaultWatcherStatus(),
+  updateStatus: createDefaultUpdateStatus(),
   overlayVisible: false,
   dcsClashes: [],
   recordingTarget: null,
@@ -118,6 +135,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           telemetry: s.telemetry,
           installations: s.installations,
           inputStatus: s.inputStatus,
+          watcherStatus: s.watcherStatus ?? createDefaultWatcherStatus(),
+          updateStatus: s.updateStatus ?? createDefaultUpdateStatus(),
           overlayVisible: s.overlayVisible,
           dcsClashes: s.dcsClashes ?? [],
         };
@@ -128,7 +147,24 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     applyState(initial);
 
     const unsubTelemetry = window.dcsCam.onTelemetry((telemetry) => {
-      set({ telemetry });
+      set((prev) => {
+        const nextActiveId = telemetry.activePresetId;
+        const shouldSyncSelection =
+          Boolean(nextActiveId) &&
+          nextActiveId !== prev.telemetry.activePresetId &&
+          Boolean(
+            prev.profiles[prev.activeAircraftId]?.presets.some(
+              (p) => p.id === nextActiveId
+            )
+          );
+        return shouldSyncSelection
+          ? { telemetry, selectedPresetId: nextActiveId }
+          : { telemetry };
+      });
+    });
+
+    const unsubActivePreset = window.dcsCam.onActivePresetChanged((presetId) => {
+      set({ selectedPresetId: presetId });
     });
 
     const unsubState = window.dcsCam.onStateUpdated((s) => {
@@ -137,6 +173,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
     const unsubInput = window.dcsCam.onInputStatus((inputStatus) => {
       set({ inputStatus });
+    });
+
+    const unsubUpdate = window.dcsCam.onUpdateStatus((updateStatus) => {
+      set({ updateStatus });
     });
 
     const unsubRec = window.dcsCam.onRecordingResult(async (res) => {
@@ -159,8 +199,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
     return () => {
       unsubTelemetry();
+      unsubActivePreset();
       unsubState();
       unsubInput();
+      unsubUpdate();
       unsubRec();
     };
   },
@@ -230,28 +272,38 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     return window.dcsCam.importSnapViews(activeAircraftId);
   },
 
-  captureAsNewPreset: async (mode, attachMode) => {
+  captureAsNewPreset: async (mode, attachMode, namePrefix) => {
     const { activeAircraftId, profiles, settings } = get();
     const pose = await window.dcsCam.captureCurrentView(mode, attachMode);
     const existing = profiles[activeAircraftId]?.presets ?? [];
-    const count = existing.filter((p) => p.mode === mode).length + 1;
+    const sameModeCount = existing.filter((p) => p.mode === mode).length + 1;
+    const isStaticWorld = mode === 'external' && attachMode === 'free';
+    const baseName =
+      namePrefix ?? (mode === 'internal' ? 'Cockpit' : isStaticWorld ? 'Static World' : 'External');
+    const nameCount = namePrefix || isStaticWorld
+      ? existing.filter((p) => p.name.startsWith(baseName)).length + 1
+      : sameModeCount;
     const preset: CameraPreset = {
       id: `preset-${Date.now()}`,
-      name: `${mode === 'internal' ? 'Cockpit' : 'External'} ${count}`,
+      name: `${baseName} ${nameCount}`,
       mode,
       ...(mode === 'internal' ? { internalViewType: 'pilot' as const } : {}),
       attachMode,
       pose,
-      transitionDurationMs: settings.defaultTransitionMs,
+      transitionDurationMs: isStaticWorld ? 0 : settings.defaultTransitionMs,
       easing: settings.defaultEasing,
       releaseToHeadtracker: false,
       includeInCycle: true,
       binding: null,
-      order: count - 1,
+      order: sameModeCount - 1,
     };
     await window.dcsCam.upsertPreset(activeAircraftId, preset);
     set({ selectedPresetId: preset.id });
     await window.dcsCam.activatePreset(activeAircraftId, preset.id);
+  },
+
+  dropStaticWorldCam: async () => {
+    await window.dcsCam.dropStaticCam();
   },
 
   updatePresetFromCurrent: async (preset) => {
@@ -304,5 +356,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   toggleOverlay: async () => {
     const visible = await window.dcsCam.toggleOverlay();
     set({ overlayVisible: visible });
+  },
+
+  checkForUpdates: async () => {
+    const status = await window.dcsCam.checkForUpdates();
+    set({ updateStatus: status });
+  },
+
+  downloadUpdate: async () => {
+    await window.dcsCam.downloadUpdate();
+  },
+
+  installUpdate: async () => {
+    await window.dcsCam.installUpdate();
+  },
+
+  openReleasePage: async () => {
+    await window.dcsCam.openReleasePage();
   },
 }));

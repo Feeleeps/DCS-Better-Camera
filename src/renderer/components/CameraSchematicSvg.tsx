@@ -40,45 +40,42 @@ export const CameraSchematicSvg: React.FC<Props> = ({ pose, mode }) => {
   return (
     <div className="grid grid-cols-2 gap-2">
       {/* Top-Down */}
-      <div className="bg-[#0B0F17] border border-slate-800/90 rounded-lg p-1.5">
-        <div className="text-[10px] font-medium text-slate-400 px-1 mb-0.5 flex justify-between">
-          <span>TOP-DOWN</span>
-          <span className="font-mono-tabular text-slate-500">X / Z</span>
+      <div className="bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg p-2">
+        <div className="text-[11px] font-medium text-[#A1A1A6] mb-1 flex items-center justify-between">
+          <span>Top-down</span>
+          <span className="font-mono-tabular text-[#85858B]">X / Z</span>
         </div>
         <svg viewBox="0 0 160 124" className="w-full h-24">
-          <line x1="80" y1="6" x2="80" y2="118" stroke="#1E293B" strokeDasharray="2 2" />
-          <line x1="6" y1="62" x2="154" y2="62" stroke="#1E293B" strokeDasharray="2 2" />
-          {/* Aircraft Top Silhouette */}
+          <line x1="80" y1="6" x2="80" y2="118" stroke="#262629" strokeDasharray="2 2" />
+          <line x1="6" y1="62" x2="154" y2="62" stroke="#262629" strokeDasharray="2 2" />
           <path
             d="M80 28 L85 48 L114 66 L114 72 L85 68 L85 88 L96 96 L96 100 L80 96 L64 100 L64 96 L75 88 L75 68 L46 72 L46 66 L75 48 Z"
-            fill="#1E293B"
-            stroke="#475569"
+            fill="#232325"
+            stroke="#52525B"
             strokeWidth="1"
           />
-          {/* FOV Cone */}
           <polygon
             points={`${camTopX},${camTopY} ${lX},${lY} ${rX},${rY}`}
             fill={accent}
             fillOpacity="0.22"
           />
-          <circle cx={camTopX} cy={camTopY} r="4" fill={accent} stroke="#0B0F17" strokeWidth="1.5" />
+          <circle cx={camTopX} cy={camTopY} r="4" fill={accent} stroke="#141415" strokeWidth="1.5" />
         </svg>
       </div>
 
       {/* Side-Profile */}
-      <div className="bg-[#0B0F17] border border-slate-800/90 rounded-lg p-1.5">
-        <div className="text-[10px] font-medium text-slate-400 px-1 mb-0.5 flex justify-between">
-          <span>SIDE PROFILE</span>
-          <span className="font-mono-tabular text-slate-500">X / Y</span>
+      <div className="bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg p-2">
+        <div className="text-[11px] font-medium text-[#A1A1A6] mb-1 flex items-center justify-between">
+          <span>Side profile</span>
+          <span className="font-mono-tabular text-[#85858B]">X / Y</span>
         </div>
         <svg viewBox="0 0 160 124" className="w-full h-24">
-          <line x1="6" y1="62" x2="154" y2="62" stroke="#1E293B" strokeDasharray="2 2" />
-          <line x1="80" y1="6" x2="80" y2="118" stroke="#1E293B" strokeDasharray="2 2" />
-          {/* Aircraft Side Silhouette (nose right) */}
+          <line x1="6" y1="62" x2="154" y2="62" stroke="#262629" strokeDasharray="2 2" />
+          <line x1="80" y1="6" x2="80" y2="118" stroke="#262629" strokeDasharray="2 2" />
           <path
             d="M36 66 L48 44 L56 44 L54 60 L92 58 L104 51 L118 58 L132 63 L118 67 L42 68 Z"
-            fill="#1E293B"
-            stroke="#475569"
+            fill="#232325"
+            stroke="#52525B"
             strokeWidth="1"
           />
           <polygon
@@ -86,7 +83,7 @@ export const CameraSchematicSvg: React.FC<Props> = ({ pose, mode }) => {
             fill={accent}
             fillOpacity="0.22"
           />
-          <circle cx={camSideX} cy={camSideY} r="4" fill={accent} stroke="#0B0F17" strokeWidth="1.5" />
+          <circle cx={camSideX} cy={camSideY} r="4" fill={accent} stroke="#141415" strokeWidth="1.5" />
         </svg>
       </div>
     </div>

@@ -3,9 +3,12 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ACTION_METADATA,
   DEFAULT_CAMERA_EFFECTS,
+  DEFAULT_KEYBINDS,
   getPresetInternalViewType,
   inferInternalViewType,
+  isWalkaroundAircraft,
 } from '../src/shared/defaults';
 import {
   previewImportedProfile,
@@ -165,5 +168,43 @@ describe('ProfileStore', () => {
     expect(
       getPresetInternalViewType({ name: 'Right Console', internalViewType: undefined })
     ).toBe('instrument');
+  });
+
+  it('identifies C-130J aircraft for walkaround seat auto-pause and enables it by default', () => {
+    const dir = makeTempDir();
+    const store = new ProfileStore(dir);
+    expect(store.getSettings().autoPauseWalkaroundSeats).toBe(true);
+    expect(isWalkaroundAircraft('C-130J-30')).toBe(true);
+    expect(isWalkaroundAircraft('C130J')).toBe(true);
+    expect(isWalkaroundAircraft('FA-18C_hornet')).toBe(false);
+  });
+
+  it('registers dropStaticCam action and preserves free world-space presets', () => {
+    expect(DEFAULT_KEYBINDS.dropStaticCam).toBeNull();
+    const meta = ACTION_METADATA.find((m) => m.action === 'dropStaticCam');
+    expect(meta?.category).toBe('system');
+    expect(meta?.label).toBe('Drop Static World Cam');
+
+    const dir = makeTempDir();
+    const store = new ProfileStore(dir);
+    store.upsertPreset('FA-18C_hornet', {
+      id: 'static-world-1',
+      name: 'Static World 1',
+      mode: 'external',
+      attachMode: 'free',
+      pose: { x: -45120.5, y: 1420.2, z: 31800.9, yaw: 45, pitch: -8, roll: 0, fov: 65 },
+      transitionDurationMs: 0,
+      easing: 'easeInOut',
+      releaseToHeadtracker: false,
+      includeInCycle: true,
+      binding: null,
+      order: 9,
+    });
+    const saved = new ProfileStore(dir)
+      .getOrCreateProfile('FA-18C_hornet')
+      .presets.find((p) => p.id === 'static-world-1');
+    expect(saved?.attachMode).toBe('free');
+    expect(saved?.pose.x).toBe(-45120.5);
+    expect(saved?.pose.z).toBe(31800.9);
   });
 });

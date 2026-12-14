@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   AppBootstrapState,
   AppSettings,
+  AppUpdateStatus,
   CameraMode,
   CameraPose,
   CameraPreset,
@@ -65,6 +66,7 @@ export interface DcsCamApi {
     internalViewType?: InternalViewType
   ) => Promise<void>;
   captureCurrentView: (mode: CameraMode, attachMode: ExternalAttachMode) => Promise<CameraPose>;
+  dropStaticCam: () => Promise<void>;
   activateDcsView: (view: DcsNativeView) => Promise<void>;
   resetCamera: () => Promise<void>;
   setHeadtrackerHandoff: (enabled: boolean) => Promise<void>;
@@ -83,11 +85,17 @@ export interface DcsCamApi {
   browseDcsPath: () => Promise<string | null>;
   toggleOverlay: (force?: boolean) => Promise<boolean>;
   windowControl: (action: 'minimize' | 'maximize' | 'close') => Promise<void>;
+  checkForUpdates: () => Promise<AppUpdateStatus>;
+  downloadUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  openReleasePage: () => Promise<void>;
 
   onTelemetry: (cb: (telemetry: DcsTelemetry) => void) => () => void;
   onStateUpdated: (cb: (state: AppBootstrapState) => void) => () => void;
   onRecordingResult: (cb: (res: RecordingResult) => void) => () => void;
   onInputStatus: (cb: (status: InputStatus) => void) => () => void;
+  onUpdateStatus: (cb: (status: AppUpdateStatus) => void) => () => void;
+  onActivePresetChanged: (cb: (presetId: string) => void) => () => void;
 }
 
 const api: DcsCamApi = {
@@ -114,6 +122,7 @@ const api: DcsCamApi = {
   streamLivePose: (mode, attachMode, pose, internalViewType) =>
     ipcRenderer.invoke('camera:streamLivePose', mode, attachMode, pose, internalViewType),
   captureCurrentView: (mode, attachMode) => ipcRenderer.invoke('camera:captureCurrentView', mode, attachMode),
+  dropStaticCam: () => ipcRenderer.invoke('camera:dropStaticCam'),
   activateDcsView: (view) => ipcRenderer.invoke('dcs:activateNativeView', view),
   resetCamera: () => ipcRenderer.invoke('camera:resetCamera'),
   setHeadtrackerHandoff: (enabled) => ipcRenderer.invoke('camera:setHeadtrackerHandoff', enabled),
@@ -132,6 +141,10 @@ const api: DcsCamApi = {
   browseDcsPath: () => ipcRenderer.invoke('dcs:browsePath'),
   toggleOverlay: (force) => ipcRenderer.invoke('window:toggleOverlay', force),
   windowControl: (action) => ipcRenderer.invoke('window:control', action),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  openReleasePage: () => ipcRenderer.invoke('updater:openReleasePage'),
 
   onTelemetry: (cb) => {
     const handler = (_: unknown, t: DcsTelemetry) => cb(t);
@@ -152,6 +165,16 @@ const api: DcsCamApi = {
     const handler = (_: unknown, st: InputStatus) => cb(st);
     ipcRenderer.on('event:inputStatus', handler);
     return () => ipcRenderer.removeListener('event:inputStatus', handler);
+  },
+  onUpdateStatus: (cb) => {
+    const handler = (_: unknown, st: AppUpdateStatus) => cb(st);
+    ipcRenderer.on('event:updateStatus', handler);
+    return () => ipcRenderer.removeListener('event:updateStatus', handler);
+  },
+  onActivePresetChanged: (cb) => {
+    const handler = (_: unknown, presetId: string) => cb(presetId);
+    ipcRenderer.on('event:activePresetChanged', handler);
+    return () => ipcRenderer.removeListener('event:activePresetChanged', handler);
   },
 };
 

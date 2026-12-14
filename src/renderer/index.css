@@ -3,11 +3,25 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --bg-chrome: #0f0f10;
+    --bg-page: #141415;
+    --bg-card: #19191b;
+    --bg-raised: #232325;
+    --border-hairline: rgba(237, 237, 237, 0.08);
+    --text-primary: #ededed;
+    --text-secondary: #a1a1a6;
+    --text-muted: #85858b;
+    --accent-sky: #38bdf8;
+    --accent-amber: #f59e0b;
+    --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
     user-select: none;
+    -webkit-font-smoothing: antialiased;
   }
 
   .font-mono-tabular {
@@ -16,7 +30,7 @@
   }
 }
 
-/* Sleek dark scrollbars */
+/* Quiet graphite scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -27,12 +41,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
-  border-radius: 9999px;
+  background: rgba(237, 237, 237, 0.14);
+  border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(237, 237, 237, 0.26);
 }
 
 .drag-region {

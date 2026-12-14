@@ -22,11 +22,13 @@ export function removeMarkerBlock(content: string): string {
 
 export class DcsInstaller {
   static getBundledLuaPath(): string {
-    // Works in both dev (dist-main/main/services -> projectRoot/lua) and packaged app
-    const devPath = path.resolve(__dirname, '../../../lua/DCSBetterCamera.lua');
-    if (fs.existsSync(devPath)) return devPath;
-    const prodPath = path.join(process.resourcesPath ?? '', 'lua', 'DCSBetterCamera.lua');
-    return prodPath;
+    // Works across tsc watch (dist-main/main/services), esbuild bundle (dist-main/main), and packaged app
+    const candidates = [
+      path.resolve(__dirname, '../../../lua/DCSBetterCamera.lua'),
+      path.resolve(__dirname, '../../lua/DCSBetterCamera.lua'),
+      path.join(process.resourcesPath ?? '', 'lua', 'DCSBetterCamera.lua'),
+    ];
+    return candidates.find((p) => fs.existsSync(p)) ?? candidates[candidates.length - 1];
   }
 
   static detectInstallations(

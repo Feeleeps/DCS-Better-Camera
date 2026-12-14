@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 
+const INSTALL_STATUS_LABELS: Record<string, string> = {
+  installed: 'Installed',
+  update_available: 'Update available',
+  not_installed: 'Not installed',
+};
+
 export const SetupPage: React.FC = () => {
   const { installations, settings, telemetry, updateSettings } = useAppStore();
   const [busyPath, setBusyPath] = useState<string | null>(null);
@@ -24,8 +30,8 @@ export const SetupPage: React.FC = () => {
       const res = await window.dcsCam.installDcsScript(dcsPath);
       setStatusMessage(
         res.backupPath
-          ? 'Installed! Existing Export.lua was backed up.'
-          : 'Installed DCSBetterCamera scripts cleanly.'
+          ? 'Installed. Existing Export.lua was backed up.'
+          : 'Installed DCSBetterCamera scripts.'
       );
     } catch (err) {
       setStatusMessage(
@@ -41,7 +47,7 @@ export const SetupPage: React.FC = () => {
     setStatusMessage(null);
     try {
       await window.dcsCam.uninstallDcsScript(dcsPath);
-      setStatusMessage('Uninstalled DCSBetterCamera scripts cleanly.');
+      setStatusMessage('Uninstalled DCSBetterCamera scripts.');
     } finally {
       setBusyPath(null);
     }
@@ -108,96 +114,98 @@ export const SetupPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-5">
+    <div className="flex-1 overflow-y-auto p-6 bg-[#141415]">
       <div className="max-w-3xl mx-auto space-y-4">
         {/* DCS World Script Installer */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl p-5 space-y-4">
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h1 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                <HardDriveDownload className="w-4 h-4 text-sky-400" />
-                DCS World Integration
+              <h1 className="text-sm font-medium text-[#EDEDED] flex items-center gap-2">
+                <HardDriveDownload className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+                DCS World integration
               </h1>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Installs the camera script into your DCS Saved Games folder.
+              <p className="text-xs text-[#85858B] mt-1">
+                Installs the camera script into your DCS Saved Games folder
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => updateSettings({ onboardingCompleted: false })}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs text-sky-300 cursor-pointer"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
-                Setup Wizard
+                Setup wizard
               </button>
               <button
                 onClick={() => window.dcsCam.browseDcsPath()}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 cursor-pointer"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#141415] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
-                <FolderOpen className="w-3.5 h-3.5" />
+                <FolderOpen className="w-4 h-4" strokeWidth={1.5} />
                 Browse
               </button>
               <button
                 onClick={() => window.dcsCam.detectInstallations()}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer"
+                className="p-2 rounded-lg bg-[#141415] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
                 title="Refresh"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
           </div>
 
           {statusMessage && (
-            <div className="px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200">
+            <div className="px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/25 text-xs text-sky-200">
               {statusMessage}
             </div>
           )}
 
           {installations.length > 0 ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {installations.map((inst) => (
                 <div
                   key={inst.id}
-                  className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-4"
+                  className="p-4 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] flex items-center justify-between gap-4"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-100">
+                      <span className="text-xs font-medium text-[#EDEDED]">
                         {inst.label}
                       </span>
-                      <span
-                        className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${
-                          inst.status === 'installed'
-                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            : inst.status === 'update_available'
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              : 'bg-slate-800 text-slate-400 border border-slate-700'
-                        }`}
-                      >
-                        {inst.status.replace('_', ' ')}
+                      <span className="flex items-center gap-1.5 text-[11px] font-mono-tabular text-[#85858B]">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            inst.status === 'installed'
+                              ? 'bg-[#4CC38A]'
+                              : inst.status === 'update_available'
+                                ? 'bg-[#F59E0B]'
+                                : 'bg-[#52525B]'
+                          }`}
+                        />
+                        {INSTALL_STATUS_LABELS[inst.status] ?? inst.status}
                       </span>
                     </div>
-                    <div className="text-[11px] font-mono-tabular text-slate-500 truncate mt-0.5">
+                    <div className="text-[11px] font-mono-tabular text-[#85858B] truncate mt-1">
                       {inst.path}
                     </div>
                     {inst.status !== 'not_installed' && (
-                      <div className="mt-2 space-y-1">
+                      <div className="mt-3 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           {inst.cameraKeysUnbound ? (
                             <>
                               <button
                                 disabled={busyPath === inst.path}
                                 onClick={() => handleRestoreKeys(inst.path)}
-                                className="px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] cursor-pointer"
+                                title="Restores original DCS camera keys while keeping any non-camera keybinds you added since"
+                                className="px-2.5 py-1 rounded-[6px] bg-[#4CC38A]/10 hover:bg-[#4CC38A]/20 text-[#4CC38A] border border-[#4CC38A]/30 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
                               >
-                                DCS Camera Keys Unbound • Restore Backup
+                                Restore backed-up DCS keys
                               </button>
                               <button
                                 disabled={busyPath === inst.path || !inst.cameraKeysReady}
                                 onClick={() => handleUnbindKeys(inst.path)}
-                                title="Re-apply camera/snap-view unbinds from preserved backup"
-                                className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] cursor-pointer disabled:opacity-50"
+                                title="Re-apply camera and snap-view unbinds from preserved backup"
+                                className="px-2.5 py-1 rounded-[6px] bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                               >
-                                Re-apply Unbinds
+                                Re-apply unbinds
                               </button>
                             </>
                           ) : (
@@ -209,11 +217,11 @@ export const SetupPage: React.FC = () => {
                                   ? 'Backs up Config/Input and unbinds conflicting DCS camera keys'
                                   : 'Start DCS once after installing so camera_view_keys.json is generated'
                               }
-                              className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] cursor-pointer disabled:opacity-50"
+                              className="px-2.5 py-1 rounded-[6px] bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                             >
                               {inst.cameraKeysReady
-                                ? 'Backup & Unbind DCS Camera Keys'
-                                : 'Unbind DCS Keys (Start DCS once first)'}
+                                ? 'Backup and unbind DCS camera keys'
+                                : 'Unbind DCS keys (start DCS once first)'}
                             </button>
                           )}
                           {inst.cockpitRangeExpanded ? (
@@ -221,22 +229,22 @@ export const SetupPage: React.FC = () => {
                               disabled={busyPath === inst.path}
                               onClick={() => handleRestoreRange(inst.path)}
                               title="Restore original DCS View.lua TrackIR translation limits"
-                              className="px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] cursor-pointer"
+                              className="px-2.5 py-1 rounded-[6px] bg-[#4CC38A]/10 hover:bg-[#4CC38A]/20 text-[#4CC38A] border border-[#4CC38A]/30 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
                             >
-                              Full Cockpit Range • Restore View.lua
+                              Restore View.lua range
                             </button>
                           ) : (
                             <button
                               disabled={busyPath === inst.path}
                               onClick={() => handleExpandRange(inst.path)}
-                              title="Expands Saved Games Config/View/View.lua TrackIR gains so internal views reach the whole cockpit (e.g. First Officer seat)"
-                              className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] cursor-pointer disabled:opacity-50"
+                              title="Expands Saved Games Config/View/View.lua TrackIR gains so internal views reach the whole cockpit"
+                              className="px-2.5 py-1 rounded-[6px] bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                             >
-                              Expand Cockpit 6DOF Range
+                              Expand cockpit 6DOF range
                             </button>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-[#85858B]">
                           DCS loads input and View.lua files on startup — restart DCS after unbinding, expanding 6DOF range, or restoring.
                         </p>
                       </div>
@@ -247,9 +255,9 @@ export const SetupPage: React.FC = () => {
                     <button
                       disabled={busyPath === inst.path}
                       onClick={() => handleInstall(inst.path)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] font-medium text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition-colors duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-45"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
                       {inst.status === 'installed'
                         ? 'Reinstall'
                         : inst.status === 'update_available'
@@ -261,10 +269,10 @@ export const SetupPage: React.FC = () => {
                       <button
                         disabled={busyPath === inst.path}
                         onClick={() => handleUninstall(inst.path)}
-                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 cursor-pointer"
+                        className="p-2 rounded-lg bg-[#E5484D]/10 hover:bg-[#E5484D]/20 text-[#E5484D] border border-[#E5484D]/25 transition-colors duration-150 cursor-pointer"
                         title="Uninstall"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                       </button>
                     )}
                   </div>
@@ -272,35 +280,35 @@ export const SetupPage: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
-              No DCS Saved Games folder detected. Click <strong className="text-slate-200">Browse</strong> to select it.
+            <div className="py-6 text-center text-xs text-[#85858B] border border-dashed border-[#EDEDED]/[0.1] rounded-xl">
+              No DCS Saved Games folder detected — click <strong className="text-[#EDEDED] font-medium">Browse</strong> to select it
             </div>
           )}
         </section>
 
         {/* Collapsible Submenu: Advanced / Testing / Diagnostics */}
-        <section className="bg-[#121826] border border-slate-800/80 rounded-xl overflow-hidden">
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl overflow-hidden">
           <button
             onClick={() => setShowAdvanced((v) => !v)}
-            className="w-full px-5 py-3 flex items-center justify-between text-xs font-semibold text-slate-300 hover:bg-slate-800/40 cursor-pointer"
+            className="w-full px-5 py-3 flex items-center justify-between text-xs font-medium text-[#EDEDED] hover:bg-[#232325]/60 transition-colors duration-150 cursor-pointer"
           >
             <span className="flex items-center gap-2">
-              <Wrench className="w-3.5 h-3.5 text-slate-400" />
-              Advanced & Diagnostics
+              <Wrench className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+              Advanced and diagnostics
             </span>
             {showAdvanced ? (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="w-4 h-4 text-[#85858B]" strokeWidth={1.5} />
             ) : (
-              <ChevronRight className="w-4 h-4 text-slate-400" />
+              <ChevronRight className="w-4 h-4 text-[#85858B]" strokeWidth={1.5} />
             )}
           </button>
 
           {showAdvanced && (
-            <div className="p-5 pt-3 border-t border-slate-800/80 space-y-4">
+            <div className="p-5 pt-4 border-t border-[#EDEDED]/[0.08] space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
-                    Command TX Port
+                  <label className="block text-[11px] text-[#A1A1A6] mb-1">
+                    Command TX port
                   </label>
                   <input
                     type="number"
@@ -308,12 +316,12 @@ export const SetupPage: React.FC = () => {
                     onChange={(e) =>
                       updateSettings({ txPort: parseInt(e.target.value, 10) || 16901 })
                     }
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono-tabular text-slate-200"
+                    className="w-full bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg px-3 py-1.5 text-xs font-mono-tabular text-[#EDEDED] focus:outline-none focus:border-[#EDEDED]/[0.24]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
-                    Telemetry RX Port
+                  <label className="block text-[11px] text-[#A1A1A6] mb-1">
+                    Telemetry RX port
                   </label>
                   <input
                     type="number"
@@ -321,19 +329,19 @@ export const SetupPage: React.FC = () => {
                     onChange={(e) =>
                       updateSettings({ rxPort: parseInt(e.target.value, 10) || 16902 })
                     }
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono-tabular text-slate-200"
+                    className="w-full bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg px-3 py-1.5 text-xs font-mono-tabular text-[#EDEDED] focus:outline-none focus:border-[#EDEDED]/[0.24]"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 gap-y-1.5 text-xs">
-                <span className="text-slate-400">Source / Aircraft</span>
-                <span className="font-mono-tabular text-slate-200">
-                  {telemetry.source.toUpperCase()} • {telemetry.aircraftName}
+              <div className="pt-3 border-t border-[#EDEDED]/[0.08] grid grid-cols-2 gap-y-2 text-xs">
+                <span className="text-[#85858B]">Source / aircraft</span>
+                <span className="font-mono-tabular text-[#EDEDED]">
+                  {telemetry.source} / {telemetry.aircraftName}
                 </span>
-                <span className="text-slate-400">Mode / Packets</span>
-                <span className="font-mono-tabular text-slate-200">
-                  {telemetry.activeMode} ({telemetry.attachMode}) • {telemetry.packetsReceived} pkts
+                <span className="text-[#85858B]">Mode / packets</span>
+                <span className="font-mono-tabular text-[#EDEDED]">
+                  {telemetry.activeMode} ({telemetry.attachMode}) / {telemetry.packetsReceived} pkts
                 </span>
               </div>
             </div>

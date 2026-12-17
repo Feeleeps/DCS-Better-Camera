@@ -6,6 +6,9 @@ dist-main/
 dist-renderer/
 release/
 dist/
+backup-electron-v1.1.0/
+src-tauri/target/
+src-tauri/gen/
 *.tsbuildinfo
 
 # Logs & OS Files

@@ -49,17 +49,19 @@ All effects are subtle by default, tunable from **0% to 200%** in **Settings →
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│  Electron Desktop App (Windows)                                    │
+│  Rust + Tauri v2 Desktop App (Windows / WebView2)                  │
 │                                                                    │
-│  • Win32 Input Worker (src/main/input/win32Worker.ts via koffi)    │
+│  • Native Win32 Input Thread (dcs-cam-win32 / windows-sys)         │
 │    WH_KEYBOARD_LL / WH_MOUSE_LL hooks + winmm joystick polling     │
-│    Checks foreground window (DCS.exe) & suppresses bound DCS keys  │
+│    SmartMouse switch/drag gate & suppressed DCS keybinds           │
 │                                                                    │
-│  • Main Process & Stores (src/main/index.ts, ProfileStore)         │
+│  • Core Engine & Stores (dcs-cam-core)                             │
 │    Profiles/keybinds/settings in %APPDATA%\dcs-better-camera\      │
+│    DCS discovery, Lua installer, key unbinder, clash & View limits │
 │    UDP bridge on 127.0.0.1 (TX: 16901 -> DCS, RX: 16902 <- DCS)    │
+│    Built-in `--watcher` idle mode (no PowerShell/VBS overhead)     │
 │                                                                    │
-│  • React + Tailwind + Zustand Renderer (src/renderer/)             │
+│  • React + Tailwind + Zustand UI (src/renderer/ via WebView2)      │
 │    First-Time Setup, Compact UI, Full Manager, Keybinds, Settings  │
 └───────────────────────────────▲────────────────────────────────────┘
                                 │ UDP JSON (localhost 16901 / 16902)
@@ -79,7 +81,7 @@ All effects are subtle by default, tunable from **0% to 200%** in **Settings →
 ```
 
 ### Multi-PC Auto-Discovery
-`DcsPathDiscovery` ([src/main/services/DcsPathDiscovery.ts](src/main/services/DcsPathDiscovery.ts)) locates DCS automatically across different Windows setups using:
+`dcs_discovery` ([src-tauri/crates/dcs-cam-core/src/dcs_discovery.rs](src-tauri/crates/dcs-cam-core/src/dcs_discovery.rs)) locates DCS automatically across different Windows setups using:
 - Windows Registry Known Folder `{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}` (supports relocated `Saved Games` folders) and all `Saved Games\DCS*` profiles.
 - Eagle Dynamics Registry keys (`HKCU`/`HKLM`), Steam (`Steam App 223750` + `libraryfolders.vdf`), `Logs\dcs.log` launch paths, and common drives (`C:`–`H:`), plus manual **Browse...** fallback.
 
@@ -88,12 +90,11 @@ All effects are subtle by default, tunable from **0% to 200%** in **Settings →
 ## Installation & Getting Started
 
 ### Requirements
-- **Windows 10 / 11** *(uses Win32 low-level hooks and `winmm` for keyboard, mouse & HOTAS support)*
+- **Windows 10 / 11 (x64)** *(uses Win32 low-level hooks, `winmm` joystick polling, and Microsoft Edge WebView2 Runtime — preinstalled on Windows 11 and modern Windows 10)*
 - **DCS World** — Set **Full Screen** to **unchecked** (Borderless / Windowed) in DCS Display Settings (`options.lua`: `["fullScreen"] = false`) so the `Alt+O` overlay can render on top of DCS.
 
 ### 1. Download & Install
-1. Go to the **Releases** page and download **`DCS Better Camera Setup 1.0.0.exe`**.
-   *(Or grab the standalone portable `.exe` if you prefer not to install.)*
+1. Go to the **Releases** page and download the NSIS installer (**~1.7 MB**) or standalone `.exe` (**~4.7 MB**).
 2. Run the installer and follow the prompts.
    *(Because the release is unsigned, Windows SmartScreen may show a prompt — click **More info → Run anyway**.)*
 3. Launch **DCS Better Camera**.
@@ -151,23 +152,23 @@ Click **Share / Import** on the **Cameras** page:
 
 ## Building from Source (Developers)
 
-Requires **Node.js 18+**:
+Requires **Node.js 18+** and the **Rust MSVC toolchain** (`rustup` + Visual Studio C++ Build Tools):
 
 ```bash
 git clone <your-repo-url>
 cd "DCS Better Camera"
 npm install
-npm run dev
+npm run tauri:dev
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start Vite renderer, `tsc -w` main compiler, and Electron |
-| `npm run build` | Compile main (`tsconfig.main.json`) and Vite production bundle |
-| `npm run start` | Build and launch Electron in production mode |
+| `npm run tauri:dev` | Start Vite renderer and Rust/Tauri v2 desktop app |
+| `npm run tauri:build` | Build optimized Rust release `.exe` and NSIS installer (`src-tauri/target/release/`) |
+| `cargo test --manifest-path src-tauri/Cargo.toml --workspace` | Run Rust core and Win32 unit tests |
 | `npm test` | Run Vitest unit test suite |
 | `npx tsc --noEmit` | Run strict TypeScript typechecking |
-| `npm run dist` | Build and package Windows NSIS installer & portable `.exe` (`release/`) |
+| `npm run dev` | *(Legacy Electron)* Start Vite renderer, `tsc -w`, and Electron (`backup/electron-v1.1.0`) |
 
 ---
 
@@ -194,17 +195,22 @@ npm run dev
 ## Project Structure
 
 ```text
-├── assets/                   # App icons (.ico, .png, .svg, tray-icon.png)
+├── assets/                       # App icons (.ico, .png, .svg, tray-icon.png)
 ├── lua/
 │   ├── DCSBetterCamera.lua       # Export.lua camera math, UDP bridge & effects engine
 │   └── DCSBetterCameraHook.lua   # Hooks helper exporting iCommandView IDs & default binds
-├── scripts/
-│   └── dev-electron.js           # Dev Electron launcher
+├── src-tauri/
+│   ├── crates/
+│   │   ├── dcs-cam-core/         # Rust domain types, camera math, profile codec/store & DCS services
+│   │   └── dcs-cam-win32/        # Native Win32 hooks, joystick polling, UDP, overlay, watcher & updater
+│   ├── src/                      # Tauri v2 host, IPC commands, system tray & lifecycle
+│   ├── Cargo.toml                # Size-optimized Rust workspace configuration
+│   └── tauri.conf.json           # Tauri v2 app & NSIS bundle config
 ├── src/
-│   ├── main/                     # Electron main process, Win32 input worker, DCS services
-│   ├── renderer/                 # React UI (Cameras, CompactView, FirstTimeSetupFlow, Keybinds, Settings, Setup)
-│   └── shared/                   # Shared types, defaults, camera math & input matching
-└── tests/                    # Vitest unit tests
+│   ├── main/                     # Legacy Electron main process (kept alongside backup/electron-v1.1.0)
+│   ├── renderer/                 # React UI + Tauri/Electron bridge (src/renderer/api/tauriBridge.ts)
+│   └── shared/                   # Shared TS types, defaults, camera math & input matching
+└── tests/                        # Vitest unit tests
 ```
 
 ---

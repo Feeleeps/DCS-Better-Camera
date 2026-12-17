@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { isTauriRuntime, startTauriWindowDrag } from './api/tauriBridge';
 import { TitleBar } from './components/TitleBar';
 import { CamerasPage } from './pages/CamerasPage';
 import { CompactView } from './pages/CompactView';
@@ -35,13 +36,24 @@ export const App: React.FC = () => {
       window.dcsCam.setTypingInInput(isTextElement(document.activeElement));
     };
 
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !isTauriRuntime()) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('.drag-region') && !target.closest('.no-drag')) {
+        startTauriWindowDrag();
+      }
+    };
+
     window.addEventListener('focusin', onFocusIn);
     window.addEventListener('focusout', onFocusOut);
+    window.addEventListener('mousedown', onMouseDown);
 
     return () => {
       cleanup?.();
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('focusout', onFocusOut);
+      window.removeEventListener('mousedown', onMouseDown);
     };
   }, [init]);
 

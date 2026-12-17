@@ -72,6 +72,8 @@
     "dist": "npm run build && electron-builder --win && node scripts/prepare-github-release.js",
     "release:prep": "node scripts/prepare-github-release.js",
     "start": "npm run build && electron .",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "test": "vitest run"
   },
   "dependencies": {
@@ -84,6 +86,8 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",

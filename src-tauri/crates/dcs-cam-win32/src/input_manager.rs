@@ -1,0 +1,1026 @@
+use dcs_cam_core::input_matcher::{format_modifiers_prefix, modifiers_equal, sort_modifiers};
+use dcs_cam_core::types::{
+    AppSettings, CameraMode, CameraPreset, DcsNativeView, InputBinding, InputStatus,
+    JoystickControl, KeybindMap, ManipulationAction, ModifierKey, MouseBindButton,
+    RecordingResult, RecordingTarget,
+};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use crate::udp_bridge::AxisRates;
+use crate::vk_codes::{is_modifier_vk, normalize_vk_code, vk_to_modifier, vk_to_name};
+use crate::win32_hook_thread::{
+    HookEvent, SuppressedKeyCombo, SuppressedMouseCombo, Win32HookThread, WorkerConfig,
+};
+
+const POV_NAMES: [&str; 4] = ["Up", "Right", "Down", "Left"];
+
+fn native_dcs_view_for_vk(vk: u32) -> Option<DcsNativeView> {
+    match vk {
+        0x72 => Some(DcsNativeView::F3),
+        0x74 => Some(DcsNativeView::F5),
+        0x75 => Some(DcsNativeView::F6),
+        0x76 => Some(DcsNativeView::F7),
+        0x78 => Some(DcsNativeView::F9),
+        0x79 => Some(DcsNativeView::F10),
+        0x7a => Some(DcsNativeView::F11),
+        0x7b => Some(DcsNativeView::F12),
+        _ => None,
+    }
+}
+
+pub struct MouseLookDragFilter {
+    active: bool,
+    engaged: bool,
+    accum_dx: f64,
+    accum_dy: f64,
+}
+
+impl Default for MouseLookDragFilter {
+    fn default() -> Self {
+        Self {
+            active: false,
+            engaged: false,
+            accum_dx: 0.0,
+            accum_dy: 0.0,
+        }
+    }
+}
+
+impl MouseLookDragFilter {
+    pub fn reset(&mut self) {
+        self.active = false;
+        self.engaged = false;
+        self.accum_dx = 0.0;
+        self.accum_dy = 0.0;
+    }
+
+    pub fn feed(&mut self, held: bool, dx: f64, dy: f64, deadzone_px: f64) -> (f64, f64) {
+        if !held {
+            self.reset();
+            return (0.0, 0.0);
+        }
+        let threshold = deadzone_px.max(0.0);
+        if !self.active {
+            self.active = true;
+            self.engaged = threshold <= 0.0;
+            self.accum_dx = 0.0;
+            self.accum_dy = 0.0;
+        }
+        if self.engaged {
+            return (dx, dy);
+        }
+        self.accum_dx += dx;
+        self.accum_dy += dy;
+        if self.accum_dx.hypot(self.accum_dy) >= threshold {
+            self.engaged = true;
+            return (0.0, 0.0);
+        }
+        (0.0, 0.0)
+    }
+}
+
+pub trait InputObserver: Send + Sync + 'static {
+    fn on_status(&self, status: InputStatus);
+    fn on_axis_input(&self, rates: AxisRates);
+    fn on_native_dcs_view_key(&self, view: DcsNativeView);
+    fn on_seat_key_pressed(&self, seat: u8);
+    fn on_trigger_preset_cycle(&self, preset_ids: Vec<String>);
+    fn on_trigger_action(&self, action: ManipulationAction);
+    fn on_recording_result(&self, result: RecordingResult);
+}
+
+struct InputState {
+    held_vks: HashSet<u32>,
+    held_mouse_buttons: HashSet<MouseBindButton>,
+    held_joy_controls: HashSet<String>,
+    pending_mouse_dx: f64,
+    pending_mouse_dy: f64,
+    pending_wheel_delta: f64,
+    mouse_look_filter: MouseLookDragFilter,
+    keybinds: KeybindMap,
+    presets: Vec<CameraPreset>,
+    settings: AppSettings,
+    recording_target: Option<RecordingTarget>,
+    app_focused: bool,
+    typing_in_input: bool,
+    native_view_paused: bool,
+    status: InputStatus,
+    sent_zero_last_tick: bool,
+}
+
+impl InputState {
+    fn get_current_modifiers(&self) -> Vec<ModifierKey> {
+        let mut mods = Vec::new();
+        if self.held_vks.contains(&0x11) {
+            mods.push(ModifierKey::Ctrl);
+        }
+        if self.held_vks.contains(&0x12) {
+            mods.push(ModifierKey::Alt);
+        }
+        if self.held_vks.contains(&0x10) {
+            mods.push(ModifierKey::Shift);
+        }
+        sort_modifiers(&mods)
+    }
+
+    fn is_input_allowed(&self) -> bool {
+        if !self.settings.only_when_dcs_focused {
+            return true;
+        }
+        self.status.dcs_focused
+    }
+
+    fn matches_edge(
+        &self,
+        binding: Option<&InputBinding>,
+        edge: &EdgePayload,
+    ) -> bool {
+        let Some(b) = binding else {
+            return false;
+        };
+        let mods = self.get_current_modifiers();
+        match (b, edge) {
+            (
+                InputBinding::Keyboard {
+                    vk_code,
+                    modifiers,
+                    ..
+                },
+                EdgePayload::Keyboard(vk),
+            ) => *vk_code == *vk && modifiers_equal(modifiers, &mods),
+            (
+                InputBinding::Mouse {
+                    button, modifiers, ..
+                },
+                EdgePayload::Mouse(btn),
+            ) => *button == *btn && modifiers_equal(modifiers, &mods),
+            (
+                InputBinding::Joystick {
+                    joy_id,
+                    control,
+                    index,
+                    ..
+                },
+                EdgePayload::Joystick {
+                    joy_id: j,
+                    control: c,
+                    index: i,
+                },
+            ) => *joy_id == *j && *control == *c && *index == *i,
+            _ => false,
+        }
+    }
+
+    fn is_action_held(&self, action: ManipulationAction) -> bool {
+        let Some(Some(binding)) = self.keybinds.get(&action) else {
+            return false;
+        };
+        match binding {
+            InputBinding::Keyboard {
+                vk_code, modifiers, ..
+            } => {
+                if !self.held_vks.contains(vk_code) {
+                    return false;
+                }
+                if is_modifier_vk(*vk_code) {
+                    return true;
+                }
+                let cur_mods = self.get_current_modifiers();
+                let fast_mod = self
+                    .keybinds
+                    .get(&ManipulationAction::SpeedFast)
+                    .and_then(|o| o.as_ref())
+                    .and_then(|b| match b {
+                        InputBinding::Keyboard { vk_code, .. } => vk_to_modifier(*vk_code),
+                        _ => None,
+                    });
+                let slow_mod = self
+                    .keybinds
+                    .get(&ManipulationAction::SpeedSlow)
+                    .and_then(|o| o.as_ref())
+                    .and_then(|b| match b {
+                        InputBinding::Keyboard { vk_code, .. } => vk_to_modifier(*vk_code),
+                        _ => None,
+                    });
+
+                for req in modifiers {
+                    if !cur_mods.contains(req) {
+                        return false;
+                    }
+                }
+                for held in &cur_mods {
+                    if !modifiers.contains(held)
+                        && Some(*held) != fast_mod
+                        && Some(*held) != slow_mod
+                    {
+                        return false;
+                    }
+                }
+                true
+            }
+            InputBinding::Mouse { button, .. } => self.held_mouse_buttons.contains(button),
+            InputBinding::Joystick {
+                joy_id,
+                control,
+                index,
+                ..
+            } => {
+                let key = format!("joy:{joy_id}:{}:{index}", control.as_str());
+                self.held_joy_controls.contains(&key)
+            }
+        }
+    }
+
+    fn build_worker_config(&self) -> WorkerConfig {
+        let mut suppressed_keys = Vec::new();
+        let mut suppressed_mouse = Vec::new();
+        let mut collect = |b: Option<&InputBinding>| {
+            let Some(binding) = b else {
+                return;
+            };
+            match binding {
+                InputBinding::Keyboard {
+                    vk_code, modifiers, ..
+                } if !is_modifier_vk(*vk_code) => {
+                    suppressed_keys.push(SuppressedKeyCombo {
+                        vk_code: *vk_code,
+                        modifiers: sort_modifiers(modifiers),
+                    });
+                }
+                InputBinding::Mouse {
+                    button, modifiers, ..
+                } => {
+                    suppressed_mouse.push(SuppressedMouseCombo {
+                        button: *button,
+                        modifiers: sort_modifiers(modifiers),
+                    });
+                }
+                _ => {}
+            }
+        };
+
+        for b in self.keybinds.values() {
+            collect(b.as_ref());
+        }
+        for preset in &self.presets {
+            collect(preset.binding.as_ref());
+        }
+
+        let mouse_look_button = match self
+            .keybinds
+            .get(&ManipulationAction::MouseLookHold)
+            .and_then(|o| o.as_ref())
+        {
+            Some(InputBinding::Mouse {
+                button, modifiers, ..
+            }) if modifiers.is_empty() => Some(*button),
+            _ => None,
+        };
+
+        WorkerConfig {
+            suppress_bound_keys: self.settings.suppress_bound_keys,
+            wheel_zoom_enabled: self.settings.wheel_zoom_enabled,
+            only_when_dcs_focused: self.settings.only_when_dcs_focused,
+            native_view_paused: self.native_view_paused,
+            mouse_look_button,
+            mouse_look_deadzone_px: self.settings.mouse_look_deadzone_px,
+            suppressed_keys,
+            suppressed_mouse,
+        }
+    }
+}
+
+enum EdgePayload {
+    Keyboard(u32),
+    Mouse(MouseBindButton),
+    Joystick {
+        joy_id: u32,
+        control: JoystickControl,
+        index: u32,
+    },
+}
+
+pub struct InputManager {
+    state: Arc<Mutex<InputState>>,
+    hook_thread: Win32HookThread,
+    running: Arc<AtomicBool>,
+    loop_thread: Option<JoinHandle<()>>,
+}
+
+impl InputManager {
+    pub fn start<O: InputObserver>(
+        keybinds: KeybindMap,
+        settings: AppSettings,
+        observer: Arc<O>,
+    ) -> Self {
+        let state = Arc::new(Mutex::new(InputState {
+            held_vks: HashSet::new(),
+            held_mouse_buttons: HashSet::new(),
+            held_joy_controls: HashSet::new(),
+            pending_mouse_dx: 0.0,
+            pending_mouse_dy: 0.0,
+            pending_wheel_delta: 0.0,
+            mouse_look_filter: MouseLookDragFilter::default(),
+            keybinds,
+            presets: Vec::new(),
+            settings,
+            recording_target: None,
+            app_focused: false,
+            typing_in_input: false,
+            native_view_paused: false,
+            status: InputStatus {
+                hooks_active: false,
+                dcs_focused: false,
+                dcs_running: false,
+                connected_joysticks: Vec::new(),
+                error: None,
+            },
+            sent_zero_last_tick: true,
+        }));
+
+        let initial_cfg = state.lock().unwrap().build_worker_config();
+        let (tx, rx) = mpsc::channel();
+        let hook_thread = Win32HookThread::start(tx, initial_cfg);
+        let running = Arc::new(AtomicBool::new(true));
+
+        let st_clone = Arc::clone(&state);
+        let run_clone = Arc::clone(&running);
+        let obs_clone = observer;
+
+        let loop_thread = thread::Builder::new()
+            .name("dcs-input-manager".to_string())
+            .spawn(move || run_manager_loop(st_clone, rx, run_clone, obs_clone))
+            .ok();
+
+        Self {
+            state,
+            hook_thread,
+            running,
+            loop_thread,
+        }
+    }
+
+    pub fn get_status(&self) -> InputStatus {
+        self.state.lock().unwrap().status.clone()
+    }
+
+    pub fn update_config(
+        &self,
+        keybinds: KeybindMap,
+        presets: Vec<CameraPreset>,
+        settings: AppSettings,
+    ) {
+        let cfg = {
+            let mut s = self.state.lock().unwrap();
+            s.keybinds = keybinds;
+            s.presets = presets;
+            s.settings = settings;
+            s.build_worker_config()
+        };
+        self.hook_thread.set_config(cfg);
+    }
+
+    pub fn set_native_view_paused(&self, paused: bool) {
+        let cfg_opt = {
+            let mut s = self.state.lock().unwrap();
+            if s.native_view_paused == paused {
+                None
+            } else {
+                s.native_view_paused = paused;
+                if paused {
+                    s.pending_mouse_dx = 0.0;
+                    s.pending_mouse_dy = 0.0;
+                    s.pending_wheel_delta = 0.0;
+                }
+                Some(s.build_worker_config())
+            }
+        };
+        if let Some(cfg) = cfg_opt {
+            self.hook_thread.set_config(cfg);
+        }
+    }
+
+    pub fn set_app_focused(&self, focused: bool) {
+        let mut s = self.state.lock().unwrap();
+        s.app_focused = focused;
+        if !focused {
+            s.typing_in_input = false;
+        }
+    }
+
+    pub fn set_typing_in_input(&self, typing: bool) {
+        self.state.lock().unwrap().typing_in_input = typing;
+    }
+
+    pub fn start_recording(&self, target: RecordingTarget) {
+        self.state.lock().unwrap().recording_target = Some(target);
+        self.hook_thread.set_recording(true);
+    }
+
+    pub fn cancel_recording<O: InputObserver>(&self, observer: &O) {
+        let target = self.state.lock().unwrap().recording_target.take();
+        if let Some(t) = target {
+            self.hook_thread.set_recording(false);
+            observer.on_recording_result(RecordingResult {
+                cancelled: true,
+                binding: None,
+                target: t,
+            });
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.running.store(false, Ordering::Relaxed);
+        self.hook_thread.stop();
+        if let Some(h) = self.loop_thread.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for InputManager {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn run_manager_loop<O: InputObserver>(
+    state: Arc<Mutex<InputState>>,
+    rx: Receiver<HookEvent>,
+    running: Arc<AtomicBool>,
+    observer: Arc<O>,
+) {
+    while running.load(Ordering::Relaxed) {
+        while let Ok(ev) = rx.try_recv() {
+            process_hook_event(&state, &*observer, ev);
+        }
+        tick_axis_loop(&state, &*observer);
+        thread::sleep(Duration::from_millis(16));
+    }
+}
+
+fn process_hook_event<O: InputObserver>(
+    state: &Arc<Mutex<InputState>>,
+    observer: &O,
+    ev: HookEvent,
+) {
+    match ev {
+        HookEvent::Status {
+            hooks_active,
+            error,
+        } => {
+            let st = {
+                let mut s = state.lock().unwrap();
+                s.status.hooks_active = hooks_active;
+                s.status.error = error;
+                s.status.clone()
+            };
+            observer.on_status(st);
+        }
+        HookEvent::DcsFocus(focused) => {
+            let st = {
+                let mut s = state.lock().unwrap();
+                s.status.dcs_focused = focused;
+                s.status.clone()
+            };
+            observer.on_status(st);
+        }
+        HookEvent::DcsRunning(dcs_running) => {
+            let st = {
+                let mut s = state.lock().unwrap();
+                s.status.dcs_running = dcs_running;
+                s.status.clone()
+            };
+            observer.on_status(st);
+        }
+        HookEvent::JoyDevices(devices) => {
+            let st = {
+                let mut s = state.lock().unwrap();
+                s.status.connected_joysticks = devices;
+                s.status.clone()
+            };
+            observer.on_status(st);
+        }
+        HookEvent::KeyDown(raw_vk) => {
+            let vk = normalize_vk_code(raw_vk);
+            enum KeyOutcome {
+                None,
+                RecResult(RecordingResult),
+                PresetCycle(Vec<String>),
+                Actions(Vec<ManipulationAction>),
+                NativeView(DcsNativeView),
+                SeatKey(u8),
+            }
+            let outcome = {
+                let mut s = state.lock().unwrap();
+                let was_held = s.held_vks.contains(&vk);
+                s.held_vks.insert(vk);
+
+                if s.recording_target.is_some() {
+                    if vk == 0x1b {
+                        let target = s.recording_target.take().unwrap();
+                        KeyOutcome::RecResult(RecordingResult {
+                            cancelled: true,
+                            binding: None,
+                            target,
+                        })
+                    } else if !is_modifier_vk(vk) {
+                        let mods = s.get_current_modifiers();
+                        let prefix = format_modifiers_prefix(&mods);
+                        let key_name = vk_to_name(vk);
+                        let display = if prefix.is_empty() {
+                            key_name
+                        } else {
+                            format!("{prefix}+{key_name}")
+                        };
+                        let target = s.recording_target.take().unwrap();
+                        KeyOutcome::RecResult(RecordingResult {
+                            cancelled: false,
+                            binding: Some(InputBinding::Keyboard {
+                                vk_code: vk,
+                                modifiers: mods,
+                                display,
+                            }),
+                            target,
+                        })
+                    } else {
+                        KeyOutcome::None
+                    }
+                } else if !was_held {
+                    let edge = EdgePayload::Keyboard(vk);
+                    if s.is_input_allowed() {
+                        if let Some(ids) = check_preset_cycle(&mut s, &edge) {
+                            KeyOutcome::PresetCycle(ids)
+                        } else {
+                            let actions = collect_discrete_actions(&s, &edge);
+                            if !actions.is_empty() {
+                                KeyOutcome::Actions(actions)
+                            } else if let Some(nv) = native_dcs_view_for_vk(vk) {
+                                if s.get_current_modifiers().is_empty() {
+                                    s.native_view_paused = true;
+                                    KeyOutcome::NativeView(nv)
+                                } else {
+                                    KeyOutcome::None
+                                }
+                            } else if s.get_current_modifiers().is_empty() && (0x31..=0x35).contains(&vk) {
+                                KeyOutcome::SeatKey((vk - 0x30) as u8)
+                            } else {
+                                KeyOutcome::None
+                            }
+                        }
+                    } else if check_overlay_trigger(&s, &edge) {
+                        KeyOutcome::Actions(vec![ManipulationAction::ToggleOverlay])
+                    } else {
+                        KeyOutcome::None
+                    }
+                } else {
+                    KeyOutcome::None
+                }
+            };
+
+            match outcome {
+                KeyOutcome::None => {}
+                KeyOutcome::RecResult(r) => observer.on_recording_result(r),
+                KeyOutcome::PresetCycle(ids) => observer.on_trigger_preset_cycle(ids),
+                KeyOutcome::Actions(acts) => {
+                    for a in acts {
+                        observer.on_trigger_action(a);
+                    }
+                }
+                KeyOutcome::NativeView(nv) => observer.on_native_dcs_view_key(nv),
+                KeyOutcome::SeatKey(seat) => observer.on_seat_key_pressed(seat),
+            }
+        }
+        HookEvent::KeyUp(raw_vk) => {
+            let vk = normalize_vk_code(raw_vk);
+            state.lock().unwrap().held_vks.remove(&vk);
+        }
+        HookEvent::MouseDown(btn) => {
+            enum MouseOutcome {
+                None,
+                RecResult(RecordingResult),
+                PresetCycle(Vec<String>),
+                Actions(Vec<ManipulationAction>),
+            }
+            let outcome = {
+                let mut s = state.lock().unwrap();
+                let was_held = s.held_mouse_buttons.contains(&btn);
+                s.held_mouse_buttons.insert(btn);
+                if s.recording_target.is_some() {
+                    let mods = s.get_current_modifiers();
+                    let prefix = format_modifiers_prefix(&mods);
+                    let label = match btn {
+                        MouseBindButton::Middle => "Middle Mouse",
+                        MouseBindButton::Right => "Right Mouse",
+                        MouseBindButton::X1 => "Mouse 4",
+                        MouseBindButton::X2 => "Mouse 5",
+                    };
+                    let display = if prefix.is_empty() {
+                        label.to_string()
+                    } else {
+                        format!("{prefix}+{label}")
+                    };
+                    let target = s.recording_target.take().unwrap();
+                    MouseOutcome::RecResult(RecordingResult {
+                        cancelled: false,
+                        binding: Some(InputBinding::Mouse {
+                            button: btn,
+                            modifiers: mods,
+                            display,
+                        }),
+                        target,
+                    })
+                } else if !was_held {
+                    let edge = EdgePayload::Mouse(btn);
+                    if s.is_input_allowed() {
+                        if let Some(ids) = check_preset_cycle(&mut s, &edge) {
+                            MouseOutcome::PresetCycle(ids)
+                        } else {
+                            let acts = collect_discrete_actions(&s, &edge);
+                            if !acts.is_empty() {
+                                MouseOutcome::Actions(acts)
+                            } else {
+                                MouseOutcome::None
+                            }
+                        }
+                    } else if check_overlay_trigger(&s, &edge) {
+                        MouseOutcome::Actions(vec![ManipulationAction::ToggleOverlay])
+                    } else {
+                        MouseOutcome::None
+                    }
+                } else {
+                    MouseOutcome::None
+                }
+            };
+            match outcome {
+                MouseOutcome::None => {}
+                MouseOutcome::RecResult(r) => observer.on_recording_result(r),
+                MouseOutcome::PresetCycle(ids) => observer.on_trigger_preset_cycle(ids),
+                MouseOutcome::Actions(acts) => {
+                    for a in acts {
+                        observer.on_trigger_action(a);
+                    }
+                }
+            }
+        }
+        HookEvent::MouseUp(btn) => {
+            let mut s = state.lock().unwrap();
+            s.held_mouse_buttons.remove(&btn);
+            if !s.is_action_held(ManipulationAction::MouseLookHold) {
+                s.mouse_look_filter.reset();
+            }
+        }
+        HookEvent::MouseMove { dx, dy } => {
+            let mut s = state.lock().unwrap();
+            if s.recording_target.is_none() && !s.native_view_paused && s.is_input_allowed() {
+                let held = s.is_action_held(ManipulationAction::MouseLookHold);
+                let deadzone = s.settings.mouse_look_deadzone_px;
+                let (fdx, fdy) = s
+                    .mouse_look_filter
+                    .feed(held, dx as f64, dy as f64, deadzone);
+                if fdx != 0.0 || fdy != 0.0 {
+                    s.pending_mouse_dx += fdx;
+                    s.pending_mouse_dy += fdy;
+                }
+            } else {
+                s.mouse_look_filter.reset();
+            }
+        }
+        HookEvent::MouseWheel(delta) => {
+            let mut s = state.lock().unwrap();
+            if s.recording_target.is_none() && !s.native_view_paused && s.is_input_allowed() {
+                if s.settings.wheel_zoom_enabled || s.is_action_held(ManipulationAction::MouseLookHold) {
+                    s.pending_wheel_delta += delta as f64;
+                }
+            }
+        }
+        HookEvent::JoyButtonDown {
+            joy_id,
+            device_name,
+            button,
+        } => {
+            handle_joy_down(
+                state,
+                observer,
+                joy_id,
+                device_name,
+                JoystickControl::Button,
+                button,
+            );
+        }
+        HookEvent::JoyButtonUp { joy_id, button } => {
+            let key = format!("joy:{joy_id}:button:{button}");
+            state.lock().unwrap().held_joy_controls.remove(&key);
+        }
+        HookEvent::JoyPovDown {
+            joy_id,
+            device_name,
+            dir,
+        } => {
+            handle_joy_down(
+                state,
+                observer,
+                joy_id,
+                device_name,
+                JoystickControl::Pov,
+                dir,
+            );
+        }
+        HookEvent::JoyPovUp { joy_id, dir } => {
+            let key = format!("joy:{joy_id}:pov:{dir}");
+            state.lock().unwrap().held_joy_controls.remove(&key);
+        }
+    }
+}
+
+fn handle_joy_down<O: InputObserver>(
+    state: &Arc<Mutex<InputState>>,
+    observer: &O,
+    joy_id: u32,
+    device_name: String,
+    control: JoystickControl,
+    index: u32,
+) {
+    enum JoyOutcome {
+        None,
+        RecResult(RecordingResult),
+        PresetCycle(Vec<String>),
+        Actions(Vec<ManipulationAction>),
+    }
+    let outcome = {
+        let mut s = state.lock().unwrap();
+        let key = format!("joy:{joy_id}:{}:{index}", control.as_str());
+        let was_held = s.held_joy_controls.contains(&key);
+        s.held_joy_controls.insert(key);
+        if s.recording_target.is_some() {
+            let display = match control {
+                JoystickControl::Button => format!("{device_name} Btn {index}"),
+                JoystickControl::Pov => format!(
+                    "{device_name} POV {}",
+                    POV_NAMES.get(index as usize).copied().unwrap_or("?")
+                ),
+            };
+            let target = s.recording_target.take().unwrap();
+            JoyOutcome::RecResult(RecordingResult {
+                cancelled: false,
+                binding: Some(InputBinding::Joystick {
+                    joy_id,
+                    device_name,
+                    control,
+                    index,
+                    display,
+                }),
+                target,
+            })
+        } else if !was_held || control == JoystickControl::Pov {
+            let edge = EdgePayload::Joystick {
+                joy_id,
+                control,
+                index,
+            };
+            if s.is_input_allowed() {
+                if let Some(ids) = check_preset_cycle(&mut s, &edge) {
+                    JoyOutcome::PresetCycle(ids)
+                } else {
+                    let acts = collect_discrete_actions(&s, &edge);
+                    if !acts.is_empty() {
+                        JoyOutcome::Actions(acts)
+                    } else {
+                        JoyOutcome::None
+                    }
+                }
+            } else if check_overlay_trigger(&s, &edge) {
+                JoyOutcome::Actions(vec![ManipulationAction::ToggleOverlay])
+            } else {
+                JoyOutcome::None
+            }
+        } else {
+            JoyOutcome::None
+        }
+    };
+    match outcome {
+        JoyOutcome::None => {}
+        JoyOutcome::RecResult(r) => observer.on_recording_result(r),
+        JoyOutcome::PresetCycle(ids) => observer.on_trigger_preset_cycle(ids),
+        JoyOutcome::Actions(acts) => {
+            for a in acts {
+                observer.on_trigger_action(a);
+            }
+        }
+    }
+}
+
+fn check_preset_cycle(s: &mut InputState, edge: &EdgePayload) -> Option<Vec<String>> {
+    let mut matching: Vec<&CameraPreset> = s
+        .presets
+        .iter()
+        .filter(|p| s.matches_edge(p.binding.as_ref(), edge))
+        .collect();
+    if matching.is_empty() {
+        return None;
+    }
+    matching.sort_by(|a, b| {
+        if a.mode != b.mode {
+            if a.mode == CameraMode::Internal {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Greater
+            }
+        } else {
+            a.order.cmp(&b.order)
+        }
+    });
+    let ids = matching.into_iter().map(|p| p.id.clone()).collect();
+    s.native_view_paused = false;
+    Some(ids)
+}
+
+fn collect_discrete_actions(s: &InputState, edge: &EdgePayload) -> Vec<ManipulationAction> {
+    const DISCRETE: [ManipulationAction; 11] = [
+        ManipulationAction::ResetCamera,
+        ManipulationAction::ToggleHeadtracker,
+        ManipulationAction::ToggleOverlay,
+        ManipulationAction::CapturePreset,
+        ManipulationAction::DropStaticCam,
+        ManipulationAction::NextInternal,
+        ManipulationAction::PrevInternal,
+        ManipulationAction::NextExternal,
+        ManipulationAction::PrevExternal,
+        ManipulationAction::SpeedIncrease,
+        ManipulationAction::SpeedDecrease,
+    ];
+    let mut out = Vec::new();
+    for action in DISCRETE {
+        if action == ManipulationAction::ToggleOverlay && s.typing_in_input {
+            continue;
+        }
+        let binding = s.keybinds.get(&action).and_then(|o| o.as_ref());
+        if s.matches_edge(binding, edge) {
+            out.push(action);
+        }
+    }
+    out
+}
+
+fn check_overlay_trigger(s: &InputState, edge: &EdgePayload) -> bool {
+    if s.typing_in_input {
+        return false;
+    }
+    if s.settings.only_when_dcs_focused && !s.status.dcs_focused && !s.app_focused {
+        return false;
+    }
+    let binding = s
+        .keybinds
+        .get(&ManipulationAction::ToggleOverlay)
+        .and_then(|o| o.as_ref());
+    s.matches_edge(binding, edge)
+}
+
+fn tick_axis_loop<O: InputObserver>(state: &Arc<Mutex<InputState>>, observer: &O) {
+    let emit_rates: Option<AxisRates> = {
+        let mut s = state.lock().unwrap();
+        if s.recording_target.is_some() || !s.is_input_allowed() {
+            s.pending_mouse_dx = 0.0;
+            s.pending_mouse_dy = 0.0;
+            s.pending_wheel_delta = 0.0;
+            s.held_vks.clear();
+            s.held_mouse_buttons.clear();
+            s.held_joy_controls.clear();
+            if !s.sent_zero_last_tick {
+                s.sent_zero_last_tick = true;
+                Some(AxisRates {
+                    vx: 0.0,
+                    vy: 0.0,
+                    vz: 0.0,
+                    dyaw: 0.0,
+                    dpitch: 0.0,
+                    droll: 0.0,
+                    dzoom: 0.0,
+                    inertia: s.settings.inertia,
+                })
+            } else {
+                None
+            }
+        } else {
+            let mult = if s.is_action_held(ManipulationAction::SpeedFast) {
+                s.settings.fast_multiplier
+            } else if s.is_action_held(ManipulationAction::SpeedSlow) {
+                s.settings.slow_multiplier
+            } else {
+                1.0
+            };
+
+            let mut vx = 0.0;
+            let mut vy = 0.0;
+            let mut vz = 0.0;
+            if s.is_action_held(ManipulationAction::MoveForward) {
+                vx += 1.0;
+            }
+            if s.is_action_held(ManipulationAction::MoveBackward) {
+                vx -= 1.0;
+            }
+            if s.is_action_held(ManipulationAction::MoveUp) {
+                vy += 1.0;
+            }
+            if s.is_action_held(ManipulationAction::MoveDown) {
+                vy -= 1.0;
+            }
+            if s.is_action_held(ManipulationAction::MoveRight) {
+                vz += 1.0;
+            }
+            if s.is_action_held(ManipulationAction::MoveLeft) {
+                vz -= 1.0;
+            }
+
+            vx *= s.settings.move_speed * mult;
+            vy *= s.settings.move_speed * mult;
+            vz *= s.settings.move_speed * mult;
+
+            let mut dyaw = 0.0;
+            let mut dpitch = 0.0;
+            let mut droll = 0.0;
+            let mut dzoom = 0.0;
+
+            if s.is_action_held(ManipulationAction::PanRight) {
+                dyaw += 1.0;
+            }
+            if s.is_action_held(ManipulationAction::PanLeft) {
+                dyaw -= 1.0;
+            }
+            if s.is_action_held(ManipulationAction::TiltUp) {
+                dpitch += 1.0;
+            }
+            if s.is_action_held(ManipulationAction::TiltDown) {
+                dpitch -= 1.0;
+            }
+            if s.is_action_held(ManipulationAction::RollRight) {
+                droll += 1.0;
+            }
+            if s.is_action_held(ManipulationAction::RollLeft) {
+                droll -= 1.0;
+            }
+
+            dyaw *= s.settings.rotate_speed * mult;
+            dpitch *= s.settings.rotate_speed * mult;
+            droll *= s.settings.rotate_speed * mult;
+
+            if s.is_action_held(ManipulationAction::ZoomIn) {
+                dzoom -= s.settings.zoom_speed * mult;
+            }
+            if s.is_action_held(ManipulationAction::ZoomOut) {
+                dzoom += s.settings.zoom_speed * mult;
+            }
+
+            if s.pending_mouse_dx != 0.0 || s.pending_mouse_dy != 0.0 {
+                let sign_x = if s.settings.invert_mouse_x { -1.0 } else { 1.0 };
+                let sign_y = if s.settings.invert_mouse_y { 1.0 } else { -1.0 };
+                dyaw += s.pending_mouse_dx * s.settings.mouse_sensitivity * 60.0 * sign_x;
+                dpitch += s.pending_mouse_dy * s.settings.mouse_sensitivity * 60.0 * sign_y;
+                s.pending_mouse_dx = 0.0;
+                s.pending_mouse_dy = 0.0;
+            }
+
+            if s.pending_wheel_delta != 0.0 {
+                let wheel_sign = if s.settings.invert_wheel_zoom { -1.0 } else { 1.0 };
+                dzoom -= (s.pending_wheel_delta / 120.0) * 180.0 * wheel_sign;
+                s.pending_wheel_delta = 0.0;
+            }
+
+            let is_zero = vx == 0.0
+                && vy == 0.0
+                && vz == 0.0
+                && dyaw == 0.0
+                && dpitch == 0.0
+                && droll == 0.0
+                && dzoom == 0.0;
+
+            if !is_zero || !s.sent_zero_last_tick {
+                if !is_zero && s.native_view_paused {
+                    s.native_view_paused = false;
+                }
+                s.sent_zero_last_tick = is_zero;
+                Some(AxisRates {
+                    vx,
+                    vy,
+                    vz,
+                    dyaw,
+                    dpitch,
+                    droll,
+                    dzoom,
+                    inertia: s.settings.inertia,
+                })
+            } else {
+                None
+            }
+        }
+    };
+
+    if let Some(rates) = emit_rates {
+        observer.on_axis_input(rates);
+    }
+}

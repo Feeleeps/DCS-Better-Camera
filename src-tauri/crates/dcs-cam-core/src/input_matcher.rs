@@ -81,48 +81,59 @@ pub fn find_binding_conflicts(
 ) -> Vec<BindingConflict> {
     let mut buckets: BTreeMap<String, (String, Vec<BindingTargetRef>)> = BTreeMap::new();
 
-    for (action, binding_opt) in keybinds {
-        let Some(binding) = binding_opt.as_ref() else {
-            continue;
-        };
-        let Some(sig) = binding_signature(Some(binding)) else {
-            continue;
-        };
-        let display = match binding {
-            InputBinding::Keyboard { display, .. }
-            | InputBinding::Mouse { display, .. }
-            | InputBinding::Joystick { display, .. } => display.clone(),
-        };
-        let entry = buckets
-            .entry(sig)
-            .or_insert_with(|| (display, Vec::new()));
-        entry.1.push(BindingTargetRef {
-            id: action.as_str().to_string(),
-            label: action_label(*action).to_string(),
-            kind: ClashTargetKind::Action,
-        });
+    for (action, bindings) in keybinds {
+        for binding in bindings {
+            let Some(sig) = binding_signature(Some(binding)) else {
+                continue;
+            };
+            let display = match binding {
+                InputBinding::Keyboard { display, .. }
+                | InputBinding::Mouse { display, .. }
+                | InputBinding::Joystick { display, .. } => display.clone(),
+            };
+            let entry = buckets
+                .entry(sig)
+                .or_insert_with(|| (display, Vec::new()));
+            let target_id = action.as_str().to_string();
+            if !entry
+                .1
+                .iter()
+                .any(|t| t.kind == ClashTargetKind::Action && t.id == target_id)
+            {
+                entry.1.push(BindingTargetRef {
+                    id: target_id,
+                    label: action_label(*action).to_string(),
+                    kind: ClashTargetKind::Action,
+                });
+            }
+        }
     }
 
     for preset in presets {
-        let Some(binding) = preset.binding.as_ref() else {
-            continue;
-        };
-        let Some(sig) = binding_signature(Some(binding)) else {
-            continue;
-        };
-        let display = match binding {
-            InputBinding::Keyboard { display, .. }
-            | InputBinding::Mouse { display, .. }
-            | InputBinding::Joystick { display, .. } => display.clone(),
-        };
-        let entry = buckets
-            .entry(sig)
-            .or_insert_with(|| (display, Vec::new()));
-        entry.1.push(BindingTargetRef {
-            id: preset.id.clone(),
-            label: format!("Preset: {}", preset.name),
-            kind: ClashTargetKind::Preset,
-        });
+        for binding in preset.all_bindings() {
+            let Some(sig) = binding_signature(Some(binding)) else {
+                continue;
+            };
+            let display = match binding {
+                InputBinding::Keyboard { display, .. }
+                | InputBinding::Mouse { display, .. }
+                | InputBinding::Joystick { display, .. } => display.clone(),
+            };
+            let entry = buckets
+                .entry(sig)
+                .or_insert_with(|| (display, Vec::new()));
+            if !entry
+                .1
+                .iter()
+                .any(|t| t.kind == ClashTargetKind::Preset && t.id == preset.id)
+            {
+                entry.1.push(BindingTargetRef {
+                    id: preset.id.clone(),
+                    label: format!("Preset: {}", preset.name),
+                    kind: ClashTargetKind::Preset,
+                });
+            }
+        }
     }
 
     buckets
@@ -163,7 +174,11 @@ mod tests {
         assert!(bindings_equal(Some(&joy), Some(&joy)));
 
         let mut presets = create_starter_presets();
-        let kb = default_keybinds().get(&crate::types::ManipulationAction::MoveForward).unwrap().clone();
+        let kb = default_keybinds()
+            .get(&crate::types::ManipulationAction::MoveForward)
+            .unwrap()
+            .first()
+            .cloned();
         presets[0].binding = kb.clone();
         let conflicts = find_binding_conflicts(&default_keybinds(), &presets);
         assert_eq!(conflicts.len(), 1);
@@ -176,7 +191,7 @@ mod tests {
         });
         let mut presets2 = create_starter_presets();
         presets2[0].binding = shared.clone();
-        presets2[1].binding = shared;
+        presets2[1].extra_bindings = shared.into_iter().collect();
         assert!(find_binding_conflicts(&default_keybinds(), &presets2).is_empty());
     }
 }

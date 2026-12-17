@@ -3,6 +3,7 @@ import {
   bindingsEqual,
   findBindingConflicts,
   modifiersEqual,
+  setPresetBindingAt,
 } from '../src/shared/inputMatcher';
 import { DEFAULT_KEYBINDS, createStarterPresets } from '../src/shared/defaults';
 import { InputBinding } from '../src/shared/types';
@@ -40,13 +41,31 @@ describe('inputMatcher', () => {
     expect(bindingsEqual(joy1, { ...joy1, index: 5 })).toBe(false);
   });
 
-  it('detects conflicts between manipulation actions and presets', () => {
+  it('detects conflicts between manipulation actions and presets including secondary binds', () => {
     const presets = createStarterPresets();
-    presets[0].binding = { ...DEFAULT_KEYBINDS.moveForward! };
+    presets[0].binding = { ...DEFAULT_KEYBINDS.moveForward[0] };
     const conflicts = findBindingConflicts(DEFAULT_KEYBINDS, presets);
     expect(conflicts.length).toBe(1);
     expect(conflicts[0].targets.map((t) => t.kind)).toContain('action');
     expect(conflicts[0].targets.map((t) => t.kind)).toContain('preset');
+
+    const extraConflictPresets = createStarterPresets();
+    extraConflictPresets[0].extraBindings = [{ ...DEFAULT_KEYBINDS.resetCamera[0] }];
+    const extraConflicts = findBindingConflicts(DEFAULT_KEYBINDS, extraConflictPresets);
+    expect(extraConflicts.length).toBe(1);
+  });
+
+  it('adds and promotes preset keybind slots cleanly', () => {
+    const preset = createStarterPresets()[0];
+    const b1: InputBinding = { kind: 'keyboard', vkCode: 0x70, modifiers: [], display: 'F1' };
+    const b2: InputBinding = { kind: 'keyboard', vkCode: 0x71, modifiers: [], display: 'F2' };
+    Object.assign(preset, setPresetBindingAt(preset, 0, b1));
+    Object.assign(preset, setPresetBindingAt(preset, 1, b2));
+    expect(preset.binding).toEqual(b1);
+    expect(preset.extraBindings).toEqual([b2]);
+    Object.assign(preset, setPresetBindingAt(preset, 0, null));
+    expect(preset.binding).toEqual(b2);
+    expect(preset.extraBindings).toEqual([]);
   });
 
   it('allows multiple presets to share the same binding without flagging a conflict', () => {
@@ -58,7 +77,7 @@ describe('inputMatcher', () => {
       display: 'Num 9',
     };
     presets[0].binding = { ...shared };
-    presets[1].binding = { ...shared };
+    presets[1].extraBindings = [{ ...shared }];
     const conflicts = findBindingConflicts(DEFAULT_KEYBINDS, presets);
     expect(conflicts.length).toBe(0);
   });

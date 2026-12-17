@@ -113,35 +113,35 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export const DEFAULT_KEYBINDS: KeybindMap = {
-  moveForward: { kind: 'keyboard', vkCode: 0x57, modifiers: ['alt'], display: 'Alt+W' },
-  moveBackward: { kind: 'keyboard', vkCode: 0x53, modifiers: ['alt'], display: 'Alt+S' },
-  moveLeft: { kind: 'keyboard', vkCode: 0x41, modifiers: ['alt'], display: 'Alt+A' },
-  moveRight: { kind: 'keyboard', vkCode: 0x44, modifiers: ['alt'], display: 'Alt+D' },
-  moveUp: { kind: 'keyboard', vkCode: 0x45, modifiers: ['alt'], display: 'Alt+E' },
-  moveDown: { kind: 'keyboard', vkCode: 0x51, modifiers: ['alt'], display: 'Alt+Q' },
-  panLeft: { kind: 'keyboard', vkCode: 0x25, modifiers: ['alt'], display: 'Alt+Left' },
-  panRight: { kind: 'keyboard', vkCode: 0x27, modifiers: ['alt'], display: 'Alt+Right' },
-  tiltUp: { kind: 'keyboard', vkCode: 0x26, modifiers: ['alt'], display: 'Alt+Up' },
-  tiltDown: { kind: 'keyboard', vkCode: 0x28, modifiers: ['alt'], display: 'Alt+Down' },
-  rollLeft: { kind: 'keyboard', vkCode: 0x5a, modifiers: ['alt'], display: 'Alt+Z' },
-  rollRight: { kind: 'keyboard', vkCode: 0x58, modifiers: ['alt'], display: 'Alt+X' },
-  zoomIn: { kind: 'keyboard', vkCode: 0xbb, modifiers: ['alt'], display: 'Alt+=' },
-  zoomOut: { kind: 'keyboard', vkCode: 0xbd, modifiers: ['alt'], display: 'Alt+-' },
-  mouseLookHold: { kind: 'mouse', button: 'right', modifiers: [], display: 'Right Mouse' },
-  suppressWheelZoom: null,
-  speedFast: { kind: 'keyboard', vkCode: 0x10, modifiers: [], display: 'Shift' },
-  speedSlow: { kind: 'keyboard', vkCode: 0x11, modifiers: [], display: 'Ctrl' },
-  speedIncrease: null,
-  speedDecrease: null,
-  resetCamera: { kind: 'keyboard', vkCode: 0x52, modifiers: ['alt'], display: 'Alt+R' },
-  toggleHeadtracker: { kind: 'keyboard', vkCode: 0x54, modifiers: ['alt'], display: 'Alt+T' },
-  toggleOverlay: { kind: 'keyboard', vkCode: 0x4f, modifiers: ['alt'], display: 'Alt+O' },
-  capturePreset: { kind: 'keyboard', vkCode: 0x4b, modifiers: ['alt'], display: 'Alt+K' },
-  nextInternal: { kind: 'keyboard', vkCode: 0xdd, modifiers: ['alt'], display: 'Alt+]' },
-  prevInternal: { kind: 'keyboard', vkCode: 0xdb, modifiers: ['alt'], display: 'Alt+[' },
-  nextExternal: { kind: 'keyboard', vkCode: 0xdd, modifiers: ['alt', 'shift'], display: 'Alt+Shift+]' },
-  prevExternal: { kind: 'keyboard', vkCode: 0xdb, modifiers: ['alt', 'shift'], display: 'Alt+Shift+[' },
-  dropStaticCam: null,
+  moveForward: [{ kind: 'keyboard', vkCode: 0x57, modifiers: ['alt'], display: 'Alt+W' }],
+  moveBackward: [{ kind: 'keyboard', vkCode: 0x53, modifiers: ['alt'], display: 'Alt+S' }],
+  moveLeft: [{ kind: 'keyboard', vkCode: 0x41, modifiers: ['alt'], display: 'Alt+A' }],
+  moveRight: [{ kind: 'keyboard', vkCode: 0x44, modifiers: ['alt'], display: 'Alt+D' }],
+  moveUp: [{ kind: 'keyboard', vkCode: 0x45, modifiers: ['alt'], display: 'Alt+E' }],
+  moveDown: [{ kind: 'keyboard', vkCode: 0x51, modifiers: ['alt'], display: 'Alt+Q' }],
+  panLeft: [{ kind: 'keyboard', vkCode: 0x25, modifiers: ['alt'], display: 'Alt+Left' }],
+  panRight: [{ kind: 'keyboard', vkCode: 0x27, modifiers: ['alt'], display: 'Alt+Right' }],
+  tiltUp: [{ kind: 'keyboard', vkCode: 0x26, modifiers: ['alt'], display: 'Alt+Up' }],
+  tiltDown: [{ kind: 'keyboard', vkCode: 0x28, modifiers: ['alt'], display: 'Alt+Down' }],
+  rollLeft: [{ kind: 'keyboard', vkCode: 0x5a, modifiers: ['alt'], display: 'Alt+Z' }],
+  rollRight: [{ kind: 'keyboard', vkCode: 0x58, modifiers: ['alt'], display: 'Alt+X' }],
+  zoomIn: [{ kind: 'keyboard', vkCode: 0xbb, modifiers: ['alt'], display: 'Alt+=' }],
+  zoomOut: [{ kind: 'keyboard', vkCode: 0xbd, modifiers: ['alt'], display: 'Alt+-' }],
+  mouseLookHold: [{ kind: 'mouse', button: 'right', modifiers: [], display: 'Right Mouse' }],
+  suppressWheelZoom: [],
+  speedFast: [{ kind: 'keyboard', vkCode: 0x10, modifiers: [], display: 'Shift' }],
+  speedSlow: [{ kind: 'keyboard', vkCode: 0x11, modifiers: [], display: 'Ctrl' }],
+  speedIncrease: [],
+  speedDecrease: [],
+  resetCamera: [{ kind: 'keyboard', vkCode: 0x52, modifiers: ['alt'], display: 'Alt+R' }],
+  toggleHeadtracker: [{ kind: 'keyboard', vkCode: 0x54, modifiers: ['alt'], display: 'Alt+T' }],
+  toggleOverlay: [{ kind: 'keyboard', vkCode: 0x4f, modifiers: ['alt'], display: 'Alt+O' }],
+  capturePreset: [{ kind: 'keyboard', vkCode: 0x4b, modifiers: ['alt'], display: 'Alt+K' }],
+  nextInternal: [{ kind: 'keyboard', vkCode: 0xdd, modifiers: ['alt'], display: 'Alt+]' }],
+  prevInternal: [{ kind: 'keyboard', vkCode: 0xdb, modifiers: ['alt'], display: 'Alt+[' }],
+  nextExternal: [{ kind: 'keyboard', vkCode: 0xdd, modifiers: ['alt', 'shift'], display: 'Alt+Shift+]' }],
+  prevExternal: [{ kind: 'keyboard', vkCode: 0xdb, modifiers: ['alt', 'shift'], display: 'Alt+Shift+[' }],
+  dropStaticCam: [],
 };
 
 export interface ActionMeta {
@@ -308,7 +308,7 @@ export function createDefaultWatcherStatus(): DcsWatcherStatus {
   };
 }
 
-export function createDefaultUpdateStatus(currentVersion = '1.0.2'): AppUpdateStatus {
+export function createDefaultUpdateStatus(currentVersion = '1.0.3'): AppUpdateStatus {
   return {
     phase: 'idle',
     currentVersion,

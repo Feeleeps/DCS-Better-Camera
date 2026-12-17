@@ -180,7 +180,75 @@ pub struct CameraPreset {
     pub release_to_headtracker: bool,
     pub include_in_cycle: bool,
     pub binding: Option<InputBinding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_bindings: Vec<InputBinding>,
     pub order: i32,
+}
+
+impl CameraPreset {
+    pub fn all_bindings(&self) -> Vec<&InputBinding> {
+        let mut out = Vec::with_capacity(1 + self.extra_bindings.len());
+        if let Some(b) = self.binding.as_ref() {
+            out.push(b);
+        }
+        for b in &self.extra_bindings {
+            out.push(b);
+        }
+        out
+    }
+
+    pub fn set_binding_at(&mut self, slot_index: usize, binding: Option<InputBinding>) {
+        let mut list: Vec<InputBinding> = self.all_bindings().into_iter().cloned().collect();
+        apply_binding_slot(&mut list, Some(slot_index), binding);
+        self.binding = list.first().cloned();
+        self.extra_bindings = if list.len() > 1 {
+            list.into_iter().skip(1).collect()
+        } else {
+            Vec::new()
+        };
+    }
+
+    pub fn clear_all_bindings(&mut self) {
+        self.binding = None;
+        self.extra_bindings.clear();
+    }
+}
+
+pub fn apply_binding_slot(
+    list: &mut Vec<InputBinding>,
+    slot_index: Option<usize>,
+    binding: Option<InputBinding>,
+) {
+    match binding {
+        Some(new_b) => {
+            if let Some(idx) = slot_index {
+                if idx < list.len() {
+                    list[idx] = new_b;
+                } else {
+                    list.push(new_b);
+                }
+            } else if list.is_empty() {
+                list.push(new_b);
+            } else {
+                list[0] = new_b;
+            }
+            // Deduplicate while preserving first occurrence
+            let mut deduped: Vec<InputBinding> = Vec::with_capacity(list.len());
+            for item in list.drain(..) {
+                if !deduped.iter().any(|existing| existing == &item) {
+                    deduped.push(item);
+                }
+            }
+            *list = deduped;
+        }
+        None => match slot_index {
+            Some(idx) if idx < list.len() => {
+                list.remove(idx);
+            }
+            None => list.clear(),
+            _ => {}
+        },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -383,7 +451,7 @@ impl ManipulationAction {
     }
 }
 
-pub type KeybindMap = BTreeMap<ManipulationAction, Option<InputBinding>>;
+pub type KeybindMap = BTreeMap<ManipulationAction, Vec<InputBinding>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -608,11 +676,17 @@ pub struct AppBootstrapState {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum RecordingTarget {
     #[serde(rename_all = "camelCase")]
-    Action { action: ManipulationAction },
+    Action {
+        action: ManipulationAction,
+        #[serde(default)]
+        slot_index: Option<usize>,
+    },
     #[serde(rename_all = "camelCase")]
     Preset {
         aircraft_id: String,
         preset_id: String,
+        #[serde(default)]
+        slot_index: Option<usize>,
     },
 }
 

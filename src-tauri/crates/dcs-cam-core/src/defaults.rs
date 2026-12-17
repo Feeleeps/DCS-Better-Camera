@@ -156,12 +156,12 @@ pub fn is_walkaround_aircraft(aircraft_id: &str) -> bool {
     lower.contains("c-130") || lower.contains("c130")
 }
 
-fn kb(vk_code: u32, modifiers: Vec<ModifierKey>, display: &str) -> Option<InputBinding> {
-    Some(InputBinding::Keyboard {
+fn kb(vk_code: u32, modifiers: Vec<ModifierKey>, display: &str) -> Vec<InputBinding> {
+    vec![InputBinding::Keyboard {
         vk_code,
         modifiers,
         display: display.to_string(),
-    })
+    }]
 }
 
 pub fn default_keybinds() -> KeybindMap {
@@ -182,17 +182,17 @@ pub fn default_keybinds() -> KeybindMap {
     map.insert(ManipulationAction::ZoomOut, kb(0xbd, vec![ModifierKey::Alt], "Alt+-"));
     map.insert(
         ManipulationAction::MouseLookHold,
-        Some(InputBinding::Mouse {
+        vec![InputBinding::Mouse {
             button: MouseBindButton::Right,
             modifiers: vec![],
             display: "Right Mouse".to_string(),
-        }),
+        }],
     );
-    map.insert(ManipulationAction::SuppressWheelZoom, None);
+    map.insert(ManipulationAction::SuppressWheelZoom, Vec::new());
     map.insert(ManipulationAction::SpeedFast, kb(0x10, vec![], "Shift"));
     map.insert(ManipulationAction::SpeedSlow, kb(0x11, vec![], "Ctrl"));
-    map.insert(ManipulationAction::SpeedIncrease, None);
-    map.insert(ManipulationAction::SpeedDecrease, None);
+    map.insert(ManipulationAction::SpeedIncrease, Vec::new());
+    map.insert(ManipulationAction::SpeedDecrease, Vec::new());
     map.insert(ManipulationAction::ResetCamera, kb(0x52, vec![ModifierKey::Alt], "Alt+R"));
     map.insert(ManipulationAction::ToggleHeadtracker, kb(0x54, vec![ModifierKey::Alt], "Alt+T"));
     map.insert(ManipulationAction::ToggleOverlay, kb(0x4f, vec![ModifierKey::Alt], "Alt+O"));
@@ -207,7 +207,7 @@ pub fn default_keybinds() -> KeybindMap {
         ManipulationAction::PrevExternal,
         kb(0xdb, vec![ModifierKey::Alt, ModifierKey::Shift], "Alt+Shift+["),
     );
-    map.insert(ManipulationAction::DropStaticCam, None);
+    map.insert(ManipulationAction::DropStaticCam, Vec::new());
     map
 }
 
@@ -259,6 +259,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 0,
         },
         CameraPreset {
@@ -273,6 +274,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 1,
         },
         CameraPreset {
@@ -287,6 +289,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 2,
         },
         CameraPreset {
@@ -301,6 +304,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 3,
         },
         CameraPreset {
@@ -315,6 +319,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 0,
         },
         CameraPreset {
@@ -329,6 +334,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 1,
         },
         CameraPreset {
@@ -343,6 +349,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 2,
         },
         CameraPreset {
@@ -357,6 +364,7 @@ pub fn create_starter_presets() -> Vec<CameraPreset> {
             release_to_headtracker: false,
             include_in_cycle: true,
             binding: None,
+            extra_bindings: Vec::new(),
             order: 3,
         },
     ]

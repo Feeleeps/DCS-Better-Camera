@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.3
+
+### New Features & Fixes
+- **Multiple Keybinds per Action & View:** Click the **`+`** button next to any camera control, system action, or view preset hotkey to bind multiple keys, mouse buttons, or HOTAS controls to the same action (e.g., keyboard + stick/throttle).
+- **Smooth, Instant Sliders & Practical Speed Ranges:** Made both Settings and Camera pose sliders respond instantaneously while dragging, cached DCS installation and `.diff.lua` key-clash scans on the backend, and tightened upper slider limits (`Move speed` to `6 m/s`, `Look / roll speed` to `120°/s`, `Zoom speed` to `80°/s`, `Fast multiplier` to `5x`, `Mouse sensitivity` to `0.60`, `Pilot head effects` to `150%`).
+- **Fixed Drag-and-Drop View Reordering:** Disabled Tauri's native file-drop interception (`dragDropEnabled: false`) in WebView2 and set move drop effects on preset lists so dragging camera cards to reorder views works again.
+- **Clearer Walkaround Pause Button:** Clarified the native pause toggle (`Pause for DCS / Walkaround` → `Paused for DCS (Resume)`) so it is clear this hands camera control back to DCS rather than triggering walkaround on its own.
+
 ## v1.0.2
 
 ### Fixes & Improvements

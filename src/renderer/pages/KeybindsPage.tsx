@@ -7,7 +7,11 @@ import {
   Search,
 } from 'lucide-react';
 import { ACTION_METADATA, ActionMeta } from '../../shared/defaults';
-import { findBindingConflicts } from '../../shared/inputMatcher';
+import {
+  findBindingConflicts,
+  getPresetBindings,
+  setPresetBindingAt,
+} from '../../shared/inputMatcher';
 import { useAppStore } from '../store/useAppStore';
 import { KeybindCaptureButton } from '../components/KeybindCaptureButton';
 import { DcsClashBanner } from '../components/DcsClashBanner';
@@ -88,7 +92,7 @@ export const KeybindsPage: React.FC = () => {
     return presets.filter(
       (p) =>
         p.name.toLowerCase().includes(normalizedSearch) ||
-        (p.binding?.display.toLowerCase().includes(normalizedSearch) ?? false)
+        getPresetBindings(p).some((b) => b.display.toLowerCase().includes(normalizedSearch))
     );
   }, [presets, normalizedSearch]);
 
@@ -175,7 +179,9 @@ export const KeybindsPage: React.FC = () => {
               const items = ACTION_METADATA.filter((m) => {
                 if (m.category !== cat) return false;
                 if (!normalizedSearch) return true;
-                const bindDisplay = keybinds[m.action]?.display.toLowerCase() ?? '';
+                const bindDisplay = (keybinds[m.action] ?? [])
+                  .map((b) => b.display.toLowerCase())
+                  .join(' ');
                 return (
                   m.label.toLowerCase().includes(normalizedSearch) ||
                   m.description.toLowerCase().includes(normalizedSearch) ||
@@ -219,11 +225,11 @@ export const KeybindsPage: React.FC = () => {
                             </div>
                           </div>
                           <KeybindCaptureButton
-                            binding={keybinds[item.action]}
+                            bindings={keybinds[item.action] ?? []}
                             target={{ kind: 'action', action: item.action }}
                             conflictLabel={conflictMap.get(item.action)}
                             dcsClashLabel={dcsClashMap.get(item.action)}
-                            onClear={() => setKeybind(item.action, null)}
+                            onRemoveSlot={(slotIndex) => setKeybind(item.action, null, slotIndex)}
                           />
                         </div>
                       ))}
@@ -240,7 +246,9 @@ export const KeybindsPage: React.FC = () => {
           <div className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl overflow-hidden divide-y divide-[#EDEDED]/[0.06]">
             {(!normalizedSearch ||
               'temp static camera'.includes(normalizedSearch) ||
-              (keybinds.dropStaticCam?.display.toLowerCase().includes(normalizedSearch) ?? false)) && (
+              (keybinds.dropStaticCam ?? []).some((b) =>
+                b.display.toLowerCase().includes(normalizedSearch)
+              )) && (
               <div className="px-4 py-2 flex items-center justify-between gap-4 hover:bg-[#232325]/40 transition-colors duration-150">
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -252,11 +260,11 @@ export const KeybindsPage: React.FC = () => {
                   </span>
                 </div>
                 <KeybindCaptureButton
-                  binding={keybinds.dropStaticCam}
+                  bindings={keybinds.dropStaticCam ?? []}
                   target={{ kind: 'action', action: 'dropStaticCam' }}
                   conflictLabel={conflictMap.get('dropStaticCam')}
                   dcsClashLabel={dcsClashMap.get('dropStaticCam')}
-                  onClear={() => setKeybind('dropStaticCam', null)}
+                  onRemoveSlot={(slotIndex) => setKeybind('dropStaticCam', null, slotIndex)}
                 />
               </div>
             )}
@@ -279,7 +287,7 @@ export const KeybindsPage: React.FC = () => {
                   </span>
                 </div>
                 <KeybindCaptureButton
-                  binding={preset.binding}
+                  bindings={getPresetBindings(preset)}
                   target={{
                     kind: 'preset',
                     aircraftId: activeAircraftId,
@@ -287,7 +295,9 @@ export const KeybindsPage: React.FC = () => {
                   }}
                   conflictLabel={conflictMap.get(preset.id)}
                   dcsClashLabel={dcsClashMap.get(preset.id)}
-                  onClear={() => upsertPreset({ ...preset, binding: null })}
+                  onRemoveSlot={(slotIndex) =>
+                    upsertPreset({ ...preset, ...setPresetBindingAt(preset, slotIndex, null) })
+                  }
                 />
               </div>
             ))}

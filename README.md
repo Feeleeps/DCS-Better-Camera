@@ -51,7 +51,7 @@ All effects are subtle by default, adjustable from **0% to 200%** in **Settings*
 - **DCS World** — Set **Full Screen** to **unchecked** (Borderless / Windowed) in DCS Display Settings so the `Alt+O` menu can appear on top of DCS.
 
 ### 1. Download & Install
-1. Download **`DCS-Better-Camera-Setup-1.0.2.exe`** (or the standalone portable `.exe`) from the **Releases** page.
+1. Download **`DCS-Better-Camera-Setup-1.0.3.exe`** (or the standalone portable `.exe`) from the **Releases** page.
 2. Run the installer and follow the prompts.
    *(Because the app isn't code-signed yet, Windows SmartScreen may ask — click **More info → Run anyway**.)*
 3. Launch **DCS Better Camera**.

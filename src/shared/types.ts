@@ -75,6 +75,7 @@ export interface CameraPreset {
   releaseToHeadtracker: boolean;
   includeInCycle: boolean;
   binding: InputBinding | null;
+  extraBindings?: InputBinding[];
   order: number;
 }
 
@@ -165,7 +166,7 @@ export type ManipulationAction =
   | 'prevExternal'
   | 'dropStaticCam';
 
-export type KeybindMap = Record<ManipulationAction, InputBinding | null>;
+export type KeybindMap = Record<ManipulationAction, InputBinding[]>;
 
 export interface AppSettings {
   txPort: number;
@@ -330,8 +331,8 @@ export interface AppBootstrapState {
 }
 
 export type RecordingTarget =
-  | { kind: 'action'; action: ManipulationAction }
-  | { kind: 'preset'; aircraftId: string; presetId: string };
+  | { kind: 'action'; action: ManipulationAction; slotIndex?: number }
+  | { kind: 'preset'; aircraftId: string; presetId: string; slotIndex?: number };
 
 export interface RecordingResult {
   cancelled: boolean;
@@ -387,7 +388,11 @@ export interface DcsCamApi {
   activateDcsView: (view: DcsNativeView) => Promise<void>;
   resetCamera: () => Promise<void>;
   setHeadtrackerHandoff: (enabled: boolean) => Promise<void>;
-  setKeybind: (action: ManipulationAction, binding: InputBinding | null) => Promise<void>;
+  setKeybind: (
+    action: ManipulationAction,
+    binding: InputBinding | null,
+    slotIndex?: number
+  ) => Promise<void>;
   resetDefaultKeybinds: () => Promise<void>;
   startRecording: (target: RecordingTarget) => Promise<void>;
   cancelRecording: () => Promise<void>;
@@ -422,6 +427,7 @@ export interface DcsCamApi {
 
   onTelemetry: (cb: (telemetry: DcsTelemetry) => void) => () => void;
   onStateUpdated: (cb: (state: AppBootstrapState) => void) => () => void;
+  onSettingsUpdated?: (cb: (settings: AppSettings) => void) => () => void;
   onRecordingResult: (cb: (res: RecordingResult) => void) => () => void;
   onInputStatus: (cb: (status: InputStatus) => void) => () => void;
   onUpdateStatus: (cb: (status: AppUpdateStatus) => void) => () => void;

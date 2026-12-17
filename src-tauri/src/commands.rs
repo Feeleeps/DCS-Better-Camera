@@ -103,6 +103,7 @@ pub fn app_refresh_state(app: AppHandle, state: State<'_, Arc<RuntimeState>>) ->
     let auto_launch = state.store.lock().unwrap().get_settings().auto_launch_with_dcs;
     let watcher_status = state.watcher_service.lock().unwrap().get_status(auto_launch);
     *state.cached_watcher_status.lock().unwrap() = watcher_status;
+    state.invalidate_dcs_caches(true, true);
     state.broadcast_state(&app);
     state.build_bootstrap_state()
 }
@@ -119,6 +120,7 @@ pub fn app_set_active_aircraft(
         .lock()
         .unwrap()
         .get_or_create_profile(&aircraft_id, None);
+    state.invalidate_dcs_caches(false, true);
     state.sync_input_config();
     state.send_aircraft_view_limits(&aircraft_id);
     state.broadcast_state(&app);
@@ -141,7 +143,21 @@ pub fn profile_upsert_preset(
     aircraft_id: String,
     preset: CameraPreset,
 ) {
-    state.store.lock().unwrap().upsert_preset(&aircraft_id, preset);
+    let binding_changed = {
+        let mut st = state.store.lock().unwrap();
+        let prev_bindings = st
+            .get_profiles()
+            .get(&aircraft_id)
+            .and_then(|p| p.presets.iter().find(|item| item.id == preset.id))
+            .map(|item| (item.binding.clone(), item.extra_bindings.clone()));
+        let changed = prev_bindings
+            != Some((preset.binding.clone(), preset.extra_bindings.clone()));
+        st.upsert_preset(&aircraft_id, preset);
+        changed
+    };
+    if binding_changed {
+        state.invalidate_dcs_caches(false, true);
+    }
     state.sync_input_config();
     state.broadcast_state(&app);
 }
@@ -158,6 +174,7 @@ pub fn profile_delete_preset(
         .lock()
         .unwrap()
         .delete_preset(&aircraft_id, &preset_id);
+    state.invalidate_dcs_caches(false, true);
     state.sync_input_config();
     state.broadcast_state(&app);
 }
@@ -207,6 +224,7 @@ pub fn profile_import_starter_presets(
         .lock()
         .unwrap()
         .import_starter_presets(&aircraft_id);
+    state.invalidate_dcs_caches(false, true);
     state.sync_input_config();
     state.broadcast_state(&app);
 }
@@ -243,6 +261,7 @@ pub fn profile_import_snap_views(
             for mut p in imported {
                 if let Some(prev) = prev_map.get(&p.id) {
                     p.binding = prev.binding.clone();
+                    p.extra_bindings = prev.extra_bindings.clone();
                     p.order = prev.order;
                 }
                 st.upsert_preset(&aircraft_id, p);
@@ -481,8 +500,14 @@ pub fn keybinds_set(
     state: State<'_, Arc<RuntimeState>>,
     action: ManipulationAction,
     binding: Option<InputBinding>,
+    slot_index: Option<usize>,
 ) {
-    state.store.lock().unwrap().set_keybind(action, binding);
+    state
+        .store
+        .lock()
+        .unwrap()
+        .set_keybind(action, slot_index, binding);
+    state.invalidate_dcs_caches(false, true);
     state.sync_input_config();
     state.broadcast_state(&app);
 }
@@ -490,6 +515,7 @@ pub fn keybinds_set(
 #[tauri::command]
 pub fn keybinds_reset_defaults(app: AppHandle, state: State<'_, Arc<RuntimeState>>) {
     state.store.lock().unwrap().reset_default_keybinds();
+    state.invalidate_dcs_caches(false, true);
     state.sync_input_config();
     state.broadcast_state(&app);
 }
@@ -564,12 +590,39 @@ pub fn settings_update(
         let updated = st.update_settings_partial(&partial);
         (prev, was_compact, updated)
     };
+    let touches_auto_launch = partial.get("autoLaunchWithDcs").is_some()
+        || updated.auto_launch_with_dcs != prev.auto_launch_with_dcs;
+    let touches_ports = partial.get("txPort").is_some()
+        || partial.get("rxPort").is_some()
+        || updated.tx_port != prev.tx_port
+        || updated.rx_port != prev.rx_port;
+    let touches_window = partial.get("compactMode").is_some()
+        || partial.get("alwaysOnTop").is_some()
+        || partial.get("startupMode").is_some()
+        || partial.get("onboardingCompleted").is_some()
+        || touches_auto_launch;
+    let touches_paths = partial.get("customDcsPath").is_some()
+        && updated.custom_dcs_path != prev.custom_dcs_path;
+    let touches_input = partial.as_object().is_none_or(|obj| {
+        obj.keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "effects"
+                    | "autoHideExternalInfoBar"
+                    | "showExactMetrics"
+                    | "checkUpdatesOnLaunch"
+                    | "autoCloseWithDcs"
+                    | "autoLaunchWithDcs"
+                    | "txPort"
+                    | "rxPort"
+            )
+        })
+    });
+
     if !updated.auto_close_with_dcs {
         state.auto_close_gen.fetch_add(1, Ordering::SeqCst);
     }
-    if partial.get("autoLaunchWithDcs").is_some()
-        || updated.auto_launch_with_dcs != prev.auto_launch_with_dcs
-    {
+    if touches_auto_launch {
         let ws = state
             .watcher_service
             .lock()
@@ -577,14 +630,29 @@ pub fn settings_update(
             .sync(updated.auto_launch_with_dcs);
         *state.cached_watcher_status.lock().unwrap() = ws;
     }
-    if let Some(udp) = state.udp_bridge.lock().unwrap().as_ref() {
-        udp.update_ports(updated.tx_port, updated.rx_port);
+    if touches_ports {
+        if let Some(udp) = state.udp_bridge.lock().unwrap().as_ref() {
+            udp.update_ports(updated.tx_port, updated.rx_port);
+        }
     }
-    state.send_lua_settings(&updated);
-    state.sync_input_config();
-    state.apply_window_layout(&app, &updated, was_showing_compact);
-    state.refresh_tray_checked();
-    state.broadcast_state(&app);
+    if partial.get("effects").is_some() || partial.get("autoHideExternalInfoBar").is_some() {
+        state.send_lua_settings(&updated);
+    }
+    if touches_input {
+        state.sync_input_config();
+    }
+    if touches_window {
+        state.apply_window_layout(&app, &updated, was_showing_compact);
+        state.refresh_tray_checked();
+    }
+    if touches_paths || touches_auto_launch {
+        if touches_paths {
+            state.invalidate_dcs_caches(true, true);
+        }
+        state.broadcast_state(&app);
+    } else {
+        state.emit_settings_updated(&app, &updated);
+    }
 }
 
 #[tauri::command]
@@ -600,6 +668,7 @@ pub fn dcs_install(
     dcs_path: String,
 ) -> Result<InstallResult, String> {
     let backup_path = install_dcs_script(Path::new(&dcs_path))?;
+    state.invalidate_dcs_caches(true, false);
     state.broadcast_state(&app);
     Ok(InstallResult { backup_path })
 }
@@ -611,6 +680,7 @@ pub fn dcs_uninstall(
     dcs_path: String,
 ) {
     uninstall_dcs_script(Path::new(&dcs_path));
+    state.invalidate_dcs_caches(true, false);
     state.broadcast_state(&app);
 }
 
@@ -621,6 +691,7 @@ pub fn dcs_unbind_camera_keys(
     dcs_path: String,
 ) -> Result<UnbindResult, String> {
     let modified_count = unbind_camera_keys(Path::new(&dcs_path))?;
+    state.invalidate_dcs_caches(true, true);
     state.broadcast_state(&app);
     Ok(UnbindResult { modified_count })
 }
@@ -632,6 +703,7 @@ pub fn dcs_restore_camera_keys(
     dcs_path: String,
 ) -> Result<RestoreKeysResult, String> {
     let restored_count = restore_camera_keys(Path::new(&dcs_path))?;
+    state.invalidate_dcs_caches(true, true);
     state.broadcast_state(&app);
     Ok(RestoreKeysResult { restored_count })
 }
@@ -645,6 +717,7 @@ pub fn dcs_expand_cockpit_range(
     let expanded = expand_cockpit_range(Path::new(&dcs_path))?;
     let active_id = state.active_aircraft_id.lock().unwrap().clone();
     state.send_aircraft_view_limits(&active_id);
+    state.invalidate_dcs_caches(true, false);
     state.broadcast_state(&app);
     Ok(ExpandRangeResult { expanded })
 }
@@ -658,6 +731,7 @@ pub fn dcs_restore_cockpit_range(
     let restored = restore_cockpit_range(Path::new(&dcs_path))?;
     let active_id = state.active_aircraft_id.lock().unwrap().clone();
     state.send_aircraft_view_limits(&active_id);
+    state.invalidate_dcs_caches(true, false);
     state.broadcast_state(&app);
     Ok(RestoreRangeResult { restored })
 }
@@ -681,6 +755,7 @@ pub async fn dcs_browse_path(
         .lock()
         .unwrap()
         .update_settings_partial(&json!({ "customDcsPath": chosen }));
+    state.invalidate_dcs_caches(true, true);
     state.broadcast_state(&app);
     Ok(Some(chosen))
 }

@@ -50,7 +50,7 @@ export const SettingsPage: React.FC = () => {
                 key: 'moveSpeed',
                 label: 'Move speed',
                 min: 0.2,
-                max: 20,
+                max: 6,
                 step: 0.1,
                 unit: 'm/s',
                 low: 'Slow',
@@ -61,7 +61,7 @@ export const SettingsPage: React.FC = () => {
                 key: 'rotateSpeed',
                 label: 'Look / roll speed',
                 min: 10,
-                max: 180,
+                max: 120,
                 step: 5,
                 unit: '°/s',
                 low: 'Slow',
@@ -72,7 +72,7 @@ export const SettingsPage: React.FC = () => {
                 key: 'zoomSpeed',
                 label: 'Zoom speed',
                 min: 5,
-                max: 120,
+                max: 80,
                 step: 5,
                 unit: '°/s',
                 low: 'Slow',
@@ -83,8 +83,8 @@ export const SettingsPage: React.FC = () => {
                 key: 'fastMultiplier',
                 label: 'Fast speed multiplier',
                 min: 1.5,
-                max: 10,
-                step: 0.5,
+                max: 5,
+                step: 0.25,
                 unit: 'x',
                 low: 'Gentle',
                 high: 'Rapid',
@@ -241,15 +241,15 @@ export const SettingsPage: React.FC = () => {
                       ? `${Math.round(val * 100)}%`
                       : val === 0
                         ? 'Off'
-                        : describeScale(val, 0.01, 2.0, EFFECT_INTENSITY_LABELS.slice(1))}
+                        : describeScale(val, 0.01, 1.5, EFFECT_INTENSITY_LABELS.slice(1))}
                   </span>
                 </div>
                 <input
                   type="range"
                   min={0}
-                  max={2}
+                  max={1.5}
                   step={0.05}
-                  value={val}
+                  value={Math.min(1.5, val)}
                   onChange={(e) =>
                     updateEffect({ [item.key]: parseFloat(e.target.value) })
                   }
@@ -278,15 +278,15 @@ export const SettingsPage: React.FC = () => {
               <span className="font-mono-tabular text-[#EDEDED]">
                 {settings.showExactMetrics
                   ? settings.mouseSensitivity.toFixed(2)
-                  : describeScale(settings.mouseSensitivity, 0.05, 1.0, SENSITIVITY_LABELS)}
+                  : describeScale(settings.mouseSensitivity, 0.05, 0.6, SENSITIVITY_LABELS)}
               </span>
             </div>
             <input
               type="range"
               min={0.05}
-              max={1.0}
+              max={0.6}
               step={0.01}
-              value={settings.mouseSensitivity}
+              value={Math.min(0.6, settings.mouseSensitivity)}
               onChange={(e) =>
                 updateSettings({ mouseSensitivity: parseFloat(e.target.value) })
               }

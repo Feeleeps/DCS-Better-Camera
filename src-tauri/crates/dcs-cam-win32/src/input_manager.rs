@@ -224,10 +224,7 @@ impl InputState {
         }
     }
 
-    fn is_action_held(&self, action: ManipulationAction) -> bool {
-        let Some(Some(binding)) = self.keybinds.get(&action) else {
-            return false;
-        };
+    fn is_binding_held(&self, binding: &InputBinding) -> bool {
         match binding {
             InputBinding::Keyboard {
                 vk_code, modifiers, ..
@@ -239,22 +236,18 @@ impl InputState {
                     return true;
                 }
                 let cur_mods = self.get_current_modifiers();
-                let fast_mod = self
-                    .keybinds
-                    .get(&ManipulationAction::SpeedFast)
-                    .and_then(|o| o.as_ref())
-                    .and_then(|b| match b {
-                        InputBinding::Keyboard { vk_code, .. } => vk_to_modifier(*vk_code),
-                        _ => None,
-                    });
-                let slow_mod = self
-                    .keybinds
-                    .get(&ManipulationAction::SpeedSlow)
-                    .and_then(|o| o.as_ref())
-                    .and_then(|b| match b {
-                        InputBinding::Keyboard { vk_code, .. } => vk_to_modifier(*vk_code),
-                        _ => None,
-                    });
+                let mut speed_mods: Vec<ModifierKey> = Vec::new();
+                for speed_action in [ManipulationAction::SpeedFast, ManipulationAction::SpeedSlow] {
+                    if let Some(bindings) = self.keybinds.get(&speed_action) {
+                        for b in bindings {
+                            if let InputBinding::Keyboard { vk_code, .. } = b {
+                                if let Some(m) = vk_to_modifier(*vk_code) {
+                                    speed_mods.push(m);
+                                }
+                            }
+                        }
+                    }
+                }
 
                 for req in modifiers {
                     if !cur_mods.contains(req) {
@@ -262,10 +255,7 @@ impl InputState {
                     }
                 }
                 for held in &cur_mods {
-                    if !modifiers.contains(held)
-                        && Some(*held) != fast_mod
-                        && Some(*held) != slow_mod
-                    {
+                    if !modifiers.contains(held) && !speed_mods.contains(held) {
                         return false;
                     }
                 }
@@ -284,12 +274,23 @@ impl InputState {
         }
     }
 
+    fn is_action_held(&self, action: ManipulationAction) -> bool {
+        let Some(bindings) = self.keybinds.get(&action) else {
+            return false;
+        };
+        bindings.iter().any(|b| self.is_binding_held(b))
+    }
+
     fn sync_joy_wheel_suppressed(&self) {
         if let Some(flag) = &self.hook_joy_wheel_suppressed {
-            let held = matches!(
-                self.keybinds.get(&ManipulationAction::SuppressWheelZoom),
-                Some(Some(InputBinding::Joystick { .. }))
-            ) && self.is_action_held(ManipulationAction::SuppressWheelZoom);
+            let held = self
+                .keybinds
+                .get(&ManipulationAction::SuppressWheelZoom)
+                .is_some_and(|bindings| {
+                    bindings.iter().any(|b| {
+                        matches!(b, InputBinding::Joystick { .. }) && self.is_binding_held(b)
+                    })
+                });
             flag.store(held, Ordering::Relaxed);
         }
     }
@@ -392,37 +393,46 @@ impl InputState {
             }
         };
 
-        for b in self.keybinds.values() {
-            collect(b.as_ref());
+        for bindings in self.keybinds.values() {
+            for b in bindings {
+                collect(Some(b));
+            }
         }
         for preset in &self.presets {
-            collect(preset.binding.as_ref());
+            for b in preset.all_bindings() {
+                collect(Some(b));
+            }
         }
 
-        let mouse_look_button = match self
+        let mouse_look_buttons = self
             .keybinds
             .get(&ManipulationAction::MouseLookHold)
-            .and_then(|o| o.as_ref())
-        {
-            Some(InputBinding::Mouse {
-                button, modifiers, ..
-            }) if modifiers.is_empty() => Some(*button),
-            _ => None,
-        };
+            .map(|list| {
+                list.iter()
+                    .filter_map(|b| match b {
+                        InputBinding::Mouse {
+                            button, modifiers, ..
+                        } if modifiers.is_empty() => Some(*button),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
 
-        let suppress_wheel_binding = self
+        let suppress_wheel_bindings = self
             .keybinds
             .get(&ManipulationAction::SuppressWheelZoom)
-            .and_then(|o| o.clone());
+            .cloned()
+            .unwrap_or_default();
 
         WorkerConfig {
             suppress_bound_keys: self.settings.suppress_bound_keys,
             wheel_zoom_enabled: self.settings.wheel_zoom_enabled,
             only_when_dcs_focused: self.settings.only_when_dcs_focused,
             native_view_paused: self.native_view_paused,
-            mouse_look_button,
+            mouse_look_buttons,
             mouse_look_deadzone_px: self.settings.mouse_look_deadzone_px,
-            suppress_wheel_binding,
+            suppress_wheel_bindings,
             suppressed_keys,
             suppressed_mouse,
         }
@@ -1117,7 +1127,11 @@ fn check_preset_cycle(s: &mut InputState, edge: &EdgePayload) -> Option<Vec<Stri
     let mut matching: Vec<&CameraPreset> = s
         .presets
         .iter()
-        .filter(|p| s.matches_edge(p.binding.as_ref(), edge))
+        .filter(|p| {
+            p.all_bindings()
+                .into_iter()
+                .any(|b| s.matches_edge(Some(b), edge))
+        })
         .collect();
     if matching.is_empty() {
         return None;
@@ -1157,9 +1171,10 @@ fn collect_discrete_actions(s: &InputState, edge: &EdgePayload) -> Vec<Manipulat
         if action == ManipulationAction::ToggleOverlay && s.typing_in_input {
             continue;
         }
-        let binding = s.keybinds.get(&action).and_then(|o| o.as_ref());
-        if s.matches_edge(binding, edge) {
-            out.push(action);
+        if let Some(bindings) = s.keybinds.get(&action) {
+            if bindings.iter().any(|b| s.matches_edge(Some(b), edge)) {
+                out.push(action);
+            }
         }
     }
     out
@@ -1172,11 +1187,9 @@ fn check_overlay_trigger(s: &InputState, edge: &EdgePayload) -> bool {
     if s.settings.only_when_dcs_focused && !s.status.dcs_focused && !s.app_focused {
         return false;
     }
-    let binding = s
-        .keybinds
+    s.keybinds
         .get(&ManipulationAction::ToggleOverlay)
-        .and_then(|o| o.as_ref());
-    s.matches_edge(binding, edge)
+        .is_some_and(|bindings| bindings.iter().any(|b| s.matches_edge(Some(b), edge)))
 }
 
 fn tick_axis_loop<O: InputObserver>(state: &Arc<Mutex<InputState>>, observer: &O) {
@@ -1396,6 +1409,7 @@ mod tests {
 
         st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
             action: ManipulationAction::MoveForward,
+            slot_index: Some(0),
         });
 
         // Hold Left Alt (0xA4 -> normalized 0x12)
@@ -1428,6 +1442,7 @@ mod tests {
 
         st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
             action: ManipulationAction::SpeedFast,
+            slot_index: Some(0),
         });
 
         process_hook_event(&st, &obs, HookEvent::KeyDown(0xA0)); // LShift
@@ -1449,6 +1464,7 @@ mod tests {
         st.lock().unwrap().recording_target = Some(RecordingTarget::Preset {
             aircraft_id: "FA-18C_hornet".to_string(),
             preset_id: "p1".to_string(),
+            slot_index: Some(0),
         });
         process_hook_event(&st, &obs, HookEvent::KeyDown(0xA2)); // LCtrl
         process_hook_event(&st, &obs, HookEvent::KeyDown(0xA0)); // LShift
@@ -1473,6 +1489,7 @@ mod tests {
 
         st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
             action: ManipulationAction::MouseLookHold,
+            slot_index: Some(0),
         });
         process_hook_event(&st, &obs, HookEvent::MouseDown(MouseBindButton::Right));
 
@@ -1494,11 +1511,12 @@ mod tests {
         assert_eq!(
             target,
             RecordingTarget::Action {
-                action: ManipulationAction::MoveForward
+                action: ManipulationAction::MoveForward,
+                slot_index: None,
             }
         );
         let preset_target: RecordingTarget = serde_json::from_str(
-            r#"{"kind":"preset","aircraftId":"FA-18C_hornet","presetId":"starter-pilot-hud"}"#,
+            r#"{"kind":"preset","aircraftId":"FA-18C_hornet","presetId":"starter-pilot-hud","slotIndex":1}"#,
         )
         .unwrap();
         assert_eq!(
@@ -1506,6 +1524,7 @@ mod tests {
             RecordingTarget::Preset {
                 aircraft_id: "FA-18C_hornet".to_string(),
                 preset_id: "starter-pilot-hud".to_string(),
+                slot_index: Some(1),
             }
         );
     }
@@ -1520,11 +1539,11 @@ mod tests {
             s.status.dcs_focused = true;
             s.keybinds.insert(
                 ManipulationAction::SuppressWheelZoom,
-                Some(InputBinding::Keyboard {
+                vec![InputBinding::Keyboard {
                     vk_code: 0x43, // C
                     modifiers: vec![],
                     display: "C".to_string(),
-                }),
+                }],
             );
         }
 
@@ -1553,6 +1572,7 @@ mod tests {
         // Combo via WebView2 DOM events (even without WH_KEYBOARD_LL)
         st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
             action: ManipulationAction::ToggleOverlay,
+            slot_index: None,
         });
         handle_web_recording_key_state(&st, &obs, 0x79, true, true, false, false); // Ctrl+F10
         assert!(!hook_flag.load(Ordering::Relaxed));
@@ -1577,6 +1597,7 @@ mod tests {
             s.held_vks.clear();
             s.recording_target = Some(RecordingTarget::Action {
                 action: ManipulationAction::SpeedFast,
+                slot_index: Some(0),
             });
         }
         handle_web_recording_key_state(&st, &obs, 0x10, true, false, false, true);
@@ -1593,6 +1614,7 @@ mod tests {
         // Escape cancels recording
         st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
             action: ManipulationAction::MoveForward,
+            slot_index: None,
         });
         handle_web_recording_key_state(&st, &obs, 0x1b, true, false, false, false);
         assert!(obs.results.lock().unwrap()[2].cancelled);
@@ -1610,19 +1632,26 @@ mod tests {
             s.typing_in_input = false;
             s.keybinds.insert(
                 ManipulationAction::ToggleOverlay,
-                Some(InputBinding::Keyboard {
-                    vk_code: 0x4F, // O
-                    modifiers: vec![ModifierKey::Alt],
-                    display: "Alt+O".to_string(),
-                }),
+                vec![
+                    InputBinding::Keyboard {
+                        vk_code: 0x4F, // O
+                        modifiers: vec![ModifierKey::Alt],
+                        display: "Alt+O".to_string(),
+                    },
+                    InputBinding::Keyboard {
+                        vk_code: 0x78, // F9
+                        modifiers: vec![],
+                        display: "F9".to_string(),
+                    },
+                ],
             );
             s.keybinds.insert(
                 ManipulationAction::ResetCamera,
-                Some(InputBinding::Keyboard {
+                vec![InputBinding::Keyboard {
                     vk_code: 0x52, // R
                     modifiers: vec![],
                     display: "R".to_string(),
-                }),
+                }],
             );
         }
 
@@ -1633,6 +1662,10 @@ mod tests {
         process_hook_event(&st, &obs, HookEvent::KeyDown(0x4F)); // O
         process_hook_event(&st, &obs, HookEvent::KeyUp(0x4F));
         process_hook_event(&st, &obs, HookEvent::KeyUp(0xA4));
+
+        // Secondary binding (F9) on ToggleOverlay also triggers!
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x78));
+        process_hook_event(&st, &obs, HookEvent::KeyUp(0x78));
 
         // Pressing another bound keybind (ResetCamera = R) in app window triggers too
         process_hook_event(&st, &obs, HookEvent::KeyDown(0x52));
@@ -1647,6 +1680,7 @@ mod tests {
         assert_eq!(
             *actions,
             vec![
+                ManipulationAction::ToggleOverlay,
                 ManipulationAction::ToggleOverlay,
                 ManipulationAction::ResetCamera,
                 ManipulationAction::ToggleOverlay,

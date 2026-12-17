@@ -28,6 +28,7 @@ import {
   DEFAULT_KEYBINDS,
   DEFAULT_SETTINGS,
 } from '../../shared/defaults';
+import { setPresetBindingAt } from '../../shared/inputMatcher';
 
 declare global {
   interface Window {
@@ -78,7 +79,11 @@ interface AppStoreState {
     pose: CameraPose,
     internalViewType?: InternalViewType
   ) => Promise<void>;
-  setKeybind: (action: ManipulationAction, binding: InputBinding | null) => Promise<void>;
+  setKeybind: (
+    action: ManipulationAction,
+    binding: InputBinding | null,
+    slotIndex?: number
+  ) => Promise<void>;
   resetDefaultKeybinds: () => Promise<void>;
   startRecording: (target: RecordingTarget) => Promise<void>;
   cancelRecording: () => Promise<void>;
@@ -93,7 +98,51 @@ interface AppStoreState {
   openReleasePage: () => Promise<void>;
 }
 
-export const useAppStore = create<AppStoreState>((set, get) => ({
+export const useAppStore = create<AppStoreState>((set, get) => {
+  let pendingSettingsPartial: Partial<AppSettings> | null = null;
+  let settingsFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastSettingsFlushAt = 0;
+
+  let pendingPresetUpsert: { aircraftId: string; preset: CameraPreset } | null = null;
+  let presetFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastPresetFlushAt = 0;
+
+  const mergePartial = (
+    base: Partial<AppSettings> | null,
+    next: Partial<AppSettings>
+  ): Partial<AppSettings> => ({
+    ...(base ?? {}),
+    ...next,
+    ...(base?.effects || next.effects
+      ? {
+          effects: {
+            ...(get().settings.effects),
+            ...(base?.effects ?? {}),
+            ...(next.effects ?? {}),
+          },
+        }
+      : {}),
+  });
+
+  const flushPendingSettings = () => {
+    settingsFlushTimer = null;
+    const toSend = pendingSettingsPartial;
+    pendingSettingsPartial = null;
+    if (!toSend) return;
+    lastSettingsFlushAt = Date.now();
+    void window.dcsCam.updateSettings(toSend);
+  };
+
+  const flushPendingPreset = () => {
+    presetFlushTimer = null;
+    const item = pendingPresetUpsert;
+    pendingPresetUpsert = null;
+    if (!item) return;
+    lastPresetFlushAt = Date.now();
+    void window.dcsCam.upsertPreset(item.aircraftId, item.preset);
+  };
+
+  return {
   initialized: false,
   activeTab: 'cameras',
   profiles: {},
@@ -123,15 +172,32 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         const stillExists = activeProfile?.presets.some(
           (p) => p.id === prev.selectedPresetId
         );
+        const keepPendingSettings =
+          pendingSettingsPartial !== null || settingsFlushTimer !== null;
+        let nextProfiles = s.profiles;
+        if (pendingPresetUpsert && nextProfiles[pendingPresetUpsert.aircraftId]) {
+          const targetProf = nextProfiles[pendingPresetUpsert.aircraftId];
+          nextProfiles = {
+            ...nextProfiles,
+            [pendingPresetUpsert.aircraftId]: {
+              ...targetProf,
+              presets: targetProf.presets.map((p) =>
+                p.id === pendingPresetUpsert!.preset.id
+                  ? pendingPresetUpsert!.preset
+                  : p
+              ),
+            },
+          };
+        }
         return {
           initialized: true,
-          profiles: s.profiles,
+          profiles: nextProfiles,
           activeAircraftId: s.activeAircraftId,
           selectedPresetId: stillExists
             ? prev.selectedPresetId
             : activeProfile?.presets[0]?.id ?? null,
           keybinds: s.keybinds,
-          settings: s.settings,
+          settings: keepPendingSettings ? prev.settings : s.settings,
           telemetry: s.telemetry,
           installations: s.installations,
           inputStatus: s.inputStatus,
@@ -171,6 +237,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       applyState(s);
     });
 
+    const unsubSettings = window.dcsCam.onSettingsUpdated?.((settings) => {
+      if (pendingSettingsPartial === null && settingsFlushTimer === null) {
+        set({ settings });
+      }
+    });
+
     const unsubInput = window.dcsCam.onInputStatus((inputStatus) => {
       set({ inputStatus });
     });
@@ -184,14 +256,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       if (res.cancelled || !res.binding) return;
       const target = res.target;
       if (target.kind === 'action') {
-        await window.dcsCam.setKeybind(target.action, res.binding);
+        await window.dcsCam.setKeybind(target.action, res.binding, target.slotIndex);
       } else {
         const profile = get().profiles[target.aircraftId];
         const preset = profile?.presets.find((p) => p.id === target.presetId);
         if (preset) {
+          const patch = setPresetBindingAt(preset, target.slotIndex ?? 0, res.binding);
           await window.dcsCam.upsertPreset(target.aircraftId, {
             ...preset,
-            binding: res.binding,
+            ...patch,
           });
         }
       }
@@ -201,9 +274,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       unsubTelemetry();
       unsubActivePreset();
       unsubState();
+      unsubSettings?.();
       unsubInput();
       unsubUpdate();
       unsubRec();
+      if (settingsFlushTimer !== null) {
+        clearTimeout(settingsFlushTimer);
+        settingsFlushTimer = null;
+      }
+      if (presetFlushTimer !== null) {
+        clearTimeout(presetFlushTimer);
+        presetFlushTimer = null;
+      }
     };
   },
 
@@ -222,8 +304,42 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   upsertPreset: async (preset) => {
-    const { activeAircraftId } = get();
-    await window.dcsCam.upsertPreset(activeAircraftId, preset);
+    const { activeAircraftId, profiles } = get();
+    const curProfile = profiles[activeAircraftId];
+    if (curProfile) {
+      const idx = curProfile.presets.findIndex((p) => p.id === preset.id);
+      const nextPresets =
+        idx >= 0
+          ? curProfile.presets.map((p) => (p.id === preset.id ? preset : p))
+          : [...curProfile.presets, preset];
+      set({
+        profiles: {
+          ...profiles,
+          [activeAircraftId]: { ...curProfile, presets: nextPresets },
+        },
+      });
+    }
+    const elapsed = Date.now() - lastPresetFlushAt;
+    const isSamePending =
+      pendingPresetUpsert === null ||
+      (pendingPresetUpsert.aircraftId === activeAircraftId &&
+        pendingPresetUpsert.preset.id === preset.id);
+    if (isSamePending && presetFlushTimer === null && elapsed >= 75) {
+      lastPresetFlushAt = Date.now();
+      await window.dcsCam.upsertPreset(activeAircraftId, preset);
+      return;
+    }
+    if (pendingPresetUpsert && pendingPresetUpsert.preset.id !== preset.id) {
+      if (presetFlushTimer !== null) {
+        clearTimeout(presetFlushTimer);
+      }
+      flushPendingPreset();
+    }
+    pendingPresetUpsert = { aircraftId: activeAircraftId, preset };
+    if (presetFlushTimer === null) {
+      const waitMs = Math.max(20, 75 - elapsed);
+      presetFlushTimer = setTimeout(flushPendingPreset, waitMs);
+    }
   },
 
   deletePreset: async (presetId) => {
@@ -319,8 +435,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     await window.dcsCam.streamLivePose(mode, attachMode, pose, internalViewType);
   },
 
-  setKeybind: async (action, binding) => {
-    await window.dcsCam.setKeybind(action, binding);
+  setKeybind: async (action, binding, slotIndex) => {
+    await window.dcsCam.setKeybind(action, binding, slotIndex);
   },
 
   resetDefaultKeybinds: async () => {
@@ -343,7 +459,31 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   updateSettings: async (partial) => {
-    await window.dcsCam.updateSettings(partial);
+    set((prev) => ({
+      settings: {
+        ...prev.settings,
+        ...partial,
+        ...(partial.effects
+          ? {
+              effects: {
+                ...prev.settings.effects,
+                ...partial.effects,
+              },
+            }
+          : {}),
+      },
+    }));
+    const elapsed = Date.now() - lastSettingsFlushAt;
+    if (pendingSettingsPartial === null && settingsFlushTimer === null && elapsed >= 75) {
+      lastSettingsFlushAt = Date.now();
+      await window.dcsCam.updateSettings(partial);
+      return;
+    }
+    pendingSettingsPartial = mergePartial(pendingSettingsPartial, partial);
+    if (settingsFlushTimer === null) {
+      const waitMs = Math.max(20, 75 - elapsed);
+      settingsFlushTimer = setTimeout(flushPendingSettings, waitMs);
+    }
   },
 
   setHeadtrackerHandoff: async (enabled) => {
@@ -379,4 +519,5 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   openReleasePage: async () => {
     await window.dcsCam.openReleasePage();
   },
-}));
+  };
+});

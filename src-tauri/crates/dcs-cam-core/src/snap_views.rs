@@ -175,6 +175,7 @@ pub fn snap_views_to_presets(
                 release_to_headtracker: false,
                 include_in_cycle: true,
                 binding: None,
+                extra_bindings: Vec::new(),
                 order: starting_order + idx as i32,
             }
         })

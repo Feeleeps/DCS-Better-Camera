@@ -7,6 +7,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { DCS_NATIVE_VIEWS, getPresetInternalViewType } from '../../shared/defaults';
+import { getPresetBindings } from '../../shared/inputMatcher';
 import { CameraMode, CameraPreset } from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 
@@ -85,11 +86,22 @@ export const CompactView: React.FC = () => {
                 : ''
               : preset.attachMode}
           </span>
-          {preset.binding && (
-            <kbd className="text-[11px] font-mono-tabular px-1.5 py-0.5 rounded-[4px] bg-[#141415] border border-[#EDEDED]/[0.1] text-[#A1A1A6]">
-              {preset.binding.display}
-            </kbd>
-          )}
+          {(() => {
+            const presetBinds = getPresetBindings(preset);
+            if (presetBinds.length === 0) return null;
+            const summary =
+              presetBinds.length === 1
+                ? presetBinds[0].display
+                : `${presetBinds[0].display} +${presetBinds.length - 1}`;
+            return (
+              <kbd
+                title={presetBinds.map((b) => b.display).join(', ')}
+                className="text-[11px] font-mono-tabular px-1.5 py-0.5 rounded-[4px] bg-[#141415] border border-[#EDEDED]/[0.1] text-[#A1A1A6]"
+              >
+                {summary}
+              </kbd>
+            );
+          })()}
         </div>
       </button>
     );
@@ -204,14 +216,16 @@ export const CompactView: React.FC = () => {
           })}
           <button
             onClick={() => activateDcsView('walkaround')}
-            title="Pause/resume Better Camera override for Walkaround and Crew Seats (3/4/5)"
+            title="Pauses Better Camera so DCS controls the view natively (e.g. C-130J walkaround and crew seats 3–5). Click again to resume."
             className={`flex-auto px-2 py-1 rounded-[6px] text-[11px] font-medium whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
               !telemetry.overrideActive && telemetry.nativeView === 'walkaround'
                 ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                 : 'bg-[#19191B] text-[#A1A1A6] border-[#EDEDED]/[0.08] hover:border-[#EDEDED]/[0.16] hover:text-[#EDEDED]'
             }`}
           >
-            Walkaround
+            {!telemetry.overrideActive && telemetry.nativeView === 'walkaround'
+              ? 'Paused (DCS)'
+              : 'Pause / DCS'}
           </button>
         </div>
       </div>

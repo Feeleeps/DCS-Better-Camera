@@ -32,7 +32,11 @@ import {
   ExternalAttachMode,
   InternalViewType,
 } from '../../shared/types';
-import { findBindingConflicts } from '../../shared/inputMatcher';
+import {
+  findBindingConflicts,
+  getPresetBindings,
+  setPresetBindingAt,
+} from '../../shared/inputMatcher';
 import {
   describeAxisPose,
   describeScale,
@@ -275,6 +279,7 @@ export const CamerasPage: React.FC = () => {
 
   const hoverCardDuringDrag = (e: React.DragEvent, target: CameraPreset) => {
     e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
     if (!dragState || dragState.mode !== target.mode || dragState.id === target.id) {
       return;
     }
@@ -430,25 +435,34 @@ export const CamerasPage: React.FC = () => {
                 : 'Pilot'
               : ATTACH_LABELS[preset.attachMode]}
           </span>
-          {preset.binding && (
-            <kbd
-              title={
-                dcsClashMap.has(preset.id)
-                  ? `Clashes with DCS: ${dcsClashMap.get(preset.id)}`
-                  : undefined
-              }
-              className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-mono-tabular flex items-center gap-1 ${
-                dcsClashMap.has(preset.id)
-                  ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-                  : 'bg-[#141415] border-[#EDEDED]/[0.1] text-[#A1A1A6]'
-              }`}
-            >
-              {dcsClashMap.has(preset.id) && (
-                <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" strokeWidth={1.5} />
-              )}
-              {preset.binding.display}
-            </kbd>
-          )}
+          {(() => {
+            const presetBinds = getPresetBindings(preset);
+            if (presetBinds.length === 0) return null;
+            const summary =
+              presetBinds.length === 1
+                ? presetBinds[0].display
+                : `${presetBinds[0].display} +${presetBinds.length - 1}`;
+            const fullList = presetBinds.map((b) => b.display).join(', ');
+            return (
+              <kbd
+                title={
+                  dcsClashMap.has(preset.id)
+                    ? `${fullList} — Clashes with DCS: ${dcsClashMap.get(preset.id)}`
+                    : fullList
+                }
+                className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-mono-tabular flex items-center gap-1 ${
+                  dcsClashMap.has(preset.id)
+                    ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+                    : 'bg-[#141415] border-[#EDEDED]/[0.1] text-[#A1A1A6]'
+                }`}
+              >
+                {dcsClashMap.has(preset.id) && (
+                  <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" strokeWidth={1.5} />
+                )}
+                {summary}
+              </kbd>
+            );
+          })()}
 
           <div className="hidden group-hover:flex items-center">
             <button
@@ -666,7 +680,7 @@ export const CamerasPage: React.FC = () => {
             })}
             <button
               onClick={() => activateDcsView('walkaround')}
-              title="Pause/resume Better Camera override for C-130J walkaround and crew seats (auto-pauses on keys 3/4/5)"
+              title="Pauses Better Camera so DCS controls the view natively (e.g. C-130J walkaround and crew seats 3–5). Better Camera does not trigger walkaround itself — click again to resume."
               className={`px-3 py-1 rounded-[6px] text-xs font-medium border transition-colors duration-150 cursor-pointer ${
                 !telemetry.overrideActive && telemetry.nativeView === 'walkaround'
                   ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
@@ -674,8 +688,8 @@ export const CamerasPage: React.FC = () => {
               }`}
             >
               {!telemetry.overrideActive && telemetry.nativeView === 'walkaround'
-                ? 'Walkaround (Paused)'
-                : 'Walkaround'}
+                ? 'Paused for DCS (Resume)'
+                : 'Pause for DCS / Walkaround'}
             </button>
           </div>
 
@@ -711,7 +725,10 @@ export const CamerasPage: React.FC = () => {
                 </span>
               </h2>
               <div
-                onDragOver={(e) => e.preventDefault()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
                   commitCardDrag();
@@ -740,7 +757,10 @@ export const CamerasPage: React.FC = () => {
                 </span>
               </h2>
               <div
-                onDragOver={(e) => e.preventDefault()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
                   commitCardDrag();
@@ -952,17 +972,19 @@ export const CamerasPage: React.FC = () => {
 
               {/* Primary Controls: Hotkey + FOV + Sync */}
               <div className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-3 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-[#A1A1A6]">View hotkey</span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs text-[#A1A1A6] pt-1 shrink-0">View hotkey</span>
                   <KeybindCaptureButton
-                    binding={selectedPreset.binding}
+                    bindings={getPresetBindings(selectedPreset)}
                     target={{
                       kind: 'preset',
                       aircraftId: activeAircraftId,
                       presetId: selectedPreset.id,
                     }}
                     conflictLabel={conflictMap.get(selectedPreset.id)}
-                    onClear={() => updateSelected({ binding: null })}
+                    onRemoveSlot={(slotIndex) =>
+                      updateSelected(setPresetBindingAt(selectedPreset, slotIndex, null))
+                    }
                   />
                 </div>
 

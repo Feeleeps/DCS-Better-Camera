@@ -467,52 +467,50 @@ pub fn match_bindings_against_map(
 ) -> Vec<DcsKeyClash> {
     let mut clashes = Vec::new();
 
-    for (action, binding_opt) in keybinds {
-        let Some(binding) = binding_opt.as_ref() else {
-            continue;
-        };
-        let Some(sig) = binding_to_dcs_signature(Some(binding)) else {
-            continue;
-        };
-        if let Some(dcs_set) = combo_map.get(&sig) {
-            if !dcs_set.is_empty() {
-                let display = match binding {
-                    InputBinding::Keyboard { display, .. }
-                    | InputBinding::Mouse { display, .. }
-                    | InputBinding::Joystick { display, .. } => display.clone(),
-                };
-                clashes.push(DcsKeyClash {
-                    target_id: action.as_str().to_string(),
-                    target_kind: ClashTargetKind::Action,
-                    target_label: action_label(*action).to_string(),
-                    binding_display: display,
-                    dcs_actions: dcs_set.iter().cloned().collect(),
-                });
+    for (action, bindings) in keybinds {
+        for binding in bindings {
+            let Some(sig) = binding_to_dcs_signature(Some(binding)) else {
+                continue;
+            };
+            if let Some(dcs_set) = combo_map.get(&sig) {
+                if !dcs_set.is_empty() {
+                    let display = match binding {
+                        InputBinding::Keyboard { display, .. }
+                        | InputBinding::Mouse { display, .. }
+                        | InputBinding::Joystick { display, .. } => display.clone(),
+                    };
+                    clashes.push(DcsKeyClash {
+                        target_id: action.as_str().to_string(),
+                        target_kind: ClashTargetKind::Action,
+                        target_label: action_label(*action).to_string(),
+                        binding_display: display,
+                        dcs_actions: dcs_set.iter().cloned().collect(),
+                    });
+                }
             }
         }
     }
 
     for preset in presets {
-        let Some(binding) = preset.binding.as_ref() else {
-            continue;
-        };
-        let Some(sig) = binding_to_dcs_signature(Some(binding)) else {
-            continue;
-        };
-        if let Some(dcs_set) = combo_map.get(&sig) {
-            if !dcs_set.is_empty() {
-                let display = match binding {
-                    InputBinding::Keyboard { display, .. }
-                    | InputBinding::Mouse { display, .. }
-                    | InputBinding::Joystick { display, .. } => display.clone(),
-                };
-                clashes.push(DcsKeyClash {
-                    target_id: preset.id.clone(),
-                    target_kind: ClashTargetKind::Preset,
-                    target_label: preset.name.clone(),
-                    binding_display: display,
-                    dcs_actions: dcs_set.iter().cloned().collect(),
-                });
+        for binding in preset.all_bindings() {
+            let Some(sig) = binding_to_dcs_signature(Some(binding)) else {
+                continue;
+            };
+            if let Some(dcs_set) = combo_map.get(&sig) {
+                if !dcs_set.is_empty() {
+                    let display = match binding {
+                        InputBinding::Keyboard { display, .. }
+                        | InputBinding::Mouse { display, .. }
+                        | InputBinding::Joystick { display, .. } => display.clone(),
+                    };
+                    clashes.push(DcsKeyClash {
+                        target_id: preset.id.clone(),
+                        target_kind: ClashTargetKind::Preset,
+                        target_label: preset.name.clone(),
+                        binding_display: display,
+                        dcs_actions: dcs_set.iter().cloned().collect(),
+                    });
+                }
             }
         }
     }

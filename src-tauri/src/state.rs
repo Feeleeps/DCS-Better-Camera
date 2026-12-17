@@ -8,8 +8,8 @@ use dcs_cam_core::profile_store::ProfileStore;
 use dcs_cam_core::time_util::now_epoch_ms;
 use dcs_cam_core::types::{
     AppBootstrapState, AppSettings, AppUpdateStatus, CameraMode, CameraPose, CameraPreset,
-    DcsNativeView, DcsTelemetry, DcsWatcherStatus, ExternalAttachMode, InputStatus,
-    ManipulationAction, RecordingResult,
+    DcsInstallation, DcsKeyClash, DcsNativeView, DcsTelemetry, DcsWatcherStatus,
+    ExternalAttachMode, InputStatus, ManipulationAction, RecordingResult,
 };
 use dcs_cam_win32::input_manager::{InputManager, InputObserver};
 use dcs_cam_win32::overlay_win32;
@@ -61,6 +61,8 @@ pub struct RuntimeState {
 
     pub pending_capture_tx: Mutex<Option<mpsc::Sender<CameraPose>>>,
     pub tray_start_item: Mutex<Option<CheckMenuItem<Wry>>>,
+    pub cached_installations: Mutex<Option<Vec<DcsInstallation>>>,
+    pub cached_clashes: Mutex<Option<(String, Vec<DcsKeyClash>)>>,
 }
 
 pub fn resolve_data_dir() -> PathBuf {
@@ -103,6 +105,8 @@ impl RuntimeState {
             current_opacity: Mutex::new(0.0),
             pending_capture_tx: Mutex::new(None),
             tray_start_item: Mutex::new(None),
+            cached_installations: Mutex::new(None),
+            cached_clashes: Mutex::new(None),
         })
     }
 
@@ -177,6 +181,15 @@ impl RuntimeState {
         }));
     }
 
+    pub fn invalidate_dcs_caches(&self, installations: bool, clashes: bool) {
+        if installations {
+            *self.cached_installations.lock().unwrap() = None;
+        }
+        if clashes {
+            *self.cached_clashes.lock().unwrap() = None;
+        }
+    }
+
     pub fn build_bootstrap_state(&self) -> AppBootstrapState {
         let active_id = self.active_aircraft_id.lock().unwrap().clone();
         let (profiles, keybinds, settings) = {
@@ -187,18 +200,38 @@ impl RuntimeState {
                 st.get_settings().clone(),
             )
         };
-        let active_presets = profiles
-            .get(&active_id)
-            .map(|p| p.presets.clone())
-            .unwrap_or_default();
-        let dcs_clashes = find_dcs_clashes(
-            &active_id,
-            &keybinds,
-            &active_presets,
-            None,
-            &settings.custom_dcs_path,
-        );
-        let installations = detect_installations(None, &settings.custom_dcs_path);
+        let dcs_clashes = {
+            let cached = self.cached_clashes.lock().unwrap().clone();
+            match cached {
+                Some((ref cached_id, ref clashes)) if cached_id == &active_id => clashes.clone(),
+                _ => {
+                    let active_presets = profiles
+                        .get(&active_id)
+                        .map(|p| p.presets.clone())
+                        .unwrap_or_default();
+                    let clashes = find_dcs_clashes(
+                        &active_id,
+                        &keybinds,
+                        &active_presets,
+                        None,
+                        &settings.custom_dcs_path,
+                    );
+                    *self.cached_clashes.lock().unwrap() =
+                        Some((active_id.clone(), clashes.clone()));
+                    clashes
+                }
+            }
+        };
+        let installations = {
+            let cached = self.cached_installations.lock().unwrap().clone();
+            if let Some(inst) = cached {
+                inst
+            } else {
+                let inst = detect_installations(None, &settings.custom_dcs_path);
+                *self.cached_installations.lock().unwrap() = Some(inst.clone());
+                inst
+            }
+        };
         AppBootstrapState {
             profiles,
             active_aircraft_id: active_id,
@@ -217,6 +250,10 @@ impl RuntimeState {
     pub fn broadcast_state(&self, app: &AppHandle) {
         let state = self.build_bootstrap_state();
         let _ = app.emit("event:stateUpdated", state);
+    }
+
+    pub fn emit_settings_updated(&self, app: &AppHandle, settings: &AppSettings) {
+        let _ = app.emit("event:settingsUpdated", settings);
     }
 
     pub fn activate_preset(&self, app: &AppHandle, aircraft_id: &str, preset_id: &str) {
@@ -385,6 +422,7 @@ impl RuntimeState {
                 release_to_headtracker: false,
                 include_in_cycle: true,
                 binding: None,
+                extra_bindings: Vec::new(),
                 order: (same_mode_count as i32) - 1,
             };
             let id = preset.id.clone();
@@ -956,7 +994,7 @@ impl InputObserver for TauriBridgeObserver {
                 self.state.cycle_preset(&self.app, CameraMode::External, -1);
             }
             ManipulationAction::SpeedIncrease | ManipulationAction::SpeedDecrease => {
-                {
+                let updated = {
                     let mut st = self.state.store.lock().unwrap();
                     let cur = st.get_settings().move_speed;
                     let raw = if action == ManipulationAction::SpeedIncrease {
@@ -964,11 +1002,11 @@ impl InputObserver for TauriBridgeObserver {
                     } else {
                         (cur - 0.1).min(cur * 0.8)
                     };
-                    let next_speed = (raw.clamp(0.1, 20.0) * 100.0).round() / 100.0;
-                    st.update_settings_partial(&json!({ "moveSpeed": next_speed }));
-                }
+                    let next_speed = (raw.clamp(0.2, 6.0) * 100.0).round() / 100.0;
+                    st.update_settings_partial(&json!({ "moveSpeed": next_speed }))
+                };
                 self.state.sync_input_config();
-                self.state.broadcast_state(&self.app);
+                self.state.emit_settings_updated(&self.app, &updated);
             }
             _ => {}
         }

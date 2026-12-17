@@ -80,7 +80,8 @@ export function createTauriDcsCamApi(): DcsCamApi {
     resetCamera: () => call('camera_reset_camera'),
     setHeadtrackerHandoff: (enabled) =>
       call('camera_set_headtracker_handoff', { enabled }),
-    setKeybind: (action, binding) => call('keybinds_set', { action, binding }),
+    setKeybind: (action, binding, slotIndex) =>
+      call('keybinds_set', { action, binding, slotIndex }),
     resetDefaultKeybinds: () => call('keybinds_reset_defaults'),
     startRecording: (target) => call('input_start_recording', { target }),
     cancelRecording: () => call('input_cancel_recording'),
@@ -106,6 +107,7 @@ export function createTauriDcsCamApi(): DcsCamApi {
 
     onTelemetry: (cb) => subscribe('event:telemetry', cb),
     onStateUpdated: (cb) => subscribe('event:stateUpdated', cb),
+    onSettingsUpdated: (cb) => subscribe('event:settingsUpdated', cb),
     onRecordingResult: (cb) => subscribe('event:recordingResult', cb),
     onInputStatus: (cb) => subscribe('event:inputStatus', cb),
     onUpdateStatus: (cb) => subscribe('event:updateStatus', cb),

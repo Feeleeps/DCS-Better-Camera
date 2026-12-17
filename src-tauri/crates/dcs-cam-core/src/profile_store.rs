@@ -10,9 +10,9 @@ use crate::profile_codec::{
 };
 use crate::time_util::{now_epoch_ms, now_iso_utc};
 use crate::types::{
-    AircraftProfile, AppSettings, CameraMode, CameraPreset, InputBinding, KeybindMap,
-    ManipulationAction, ProfileExportOptions, ProfileImportOptions, ProfileImportResult,
-    ProfileImportStrategy,
+    apply_binding_slot, AircraftProfile, AppSettings, CameraMode, CameraPreset, InputBinding,
+    KeybindMap, ManipulationAction, ProfileExportOptions, ProfileImportOptions,
+    ProfileImportResult, ProfileImportStrategy,
 };
 
 fn atomic_write_json<T: Serialize>(file_path: &Path, data: &T) {
@@ -69,12 +69,28 @@ impl ProfileStore {
             .unwrap_or_default();
 
         let mut keybinds = default_keybinds();
-        if let Some(saved) = fs::read_to_string(&keybinds_path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<KeybindMap>(&raw).ok())
+        if let Some(saved_map) =
+            safe_read_json_value(&keybinds_path).and_then(|v| v.as_object().cloned())
         {
-            for (k, v) in saved {
-                keybinds.insert(k, v);
+            for (k_str, val) in saved_map {
+                let Ok(action) =
+                    serde_json::from_value::<ManipulationAction>(Value::String(k_str))
+                else {
+                    continue;
+                };
+                let parsed = match val {
+                    Value::Null => Vec::new(),
+                    Value::Array(arr) => arr
+                        .into_iter()
+                        .filter_map(|item| serde_json::from_value::<InputBinding>(item).ok())
+                        .collect(),
+                    Value::Object(_) => serde_json::from_value::<InputBinding>(val)
+                        .ok()
+                        .into_iter()
+                        .collect(),
+                    _ => continue,
+                };
+                keybinds.insert(action, parsed);
             }
         }
 
@@ -202,6 +218,7 @@ impl ProfileStore {
             release_to_headtracker: src.release_to_headtracker,
             include_in_cycle: src.include_in_cycle,
             binding: None,
+            extra_bindings: Vec::new(),
             order,
         };
         profile.presets.push(copy.clone());
@@ -313,7 +330,7 @@ impl ProfileStore {
             .into_iter()
             .map(|mut p| {
                 if !include_bindings {
-                    p.binding = None;
+                    p.clear_all_bindings();
                 }
                 p
             })
@@ -360,8 +377,9 @@ impl ProfileStore {
                     existing.easing = inc.easing;
                     existing.release_to_headtracker = inc.release_to_headtracker;
                     existing.include_in_cycle = inc.include_in_cycle;
-                    if include_bindings && inc.binding.is_some() {
+                    if include_bindings && !inc.all_bindings().is_empty() {
                         existing.binding = inc.binding;
+                        existing.extra_bindings = inc.extra_bindings;
                     }
                     updated_count += 1;
                 } else {
@@ -399,9 +417,11 @@ impl ProfileStore {
     pub fn set_keybind(
         &mut self,
         action: ManipulationAction,
+        slot_index: Option<usize>,
         binding: Option<InputBinding>,
     ) -> KeybindMap {
-        self.keybinds.insert(action, binding);
+        let entry = self.keybinds.entry(action).or_default();
+        apply_binding_slot(entry, slot_index, binding);
         atomic_write_json(&self.keybinds_path, &self.keybinds);
         self.keybinds.clone()
     }
@@ -454,6 +474,70 @@ mod tests {
 
         let reloaded = ProfileStore::new(&dir);
         assert_eq!(reloaded.get_settings().move_speed, 4.0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loads_legacy_single_and_multi_keybinds_and_manages_slots() {
+        let dir = std::env::temp_dir().join(format!("dcs-cam-kb-test-{}", now_epoch_ms()));
+        let _ = fs::create_dir_all(&dir);
+        let legacy_json = serde_json::json!({
+            "moveForward": { "kind": "keyboard", "vkCode": 87, "modifiers": ["alt"], "display": "Alt+W" },
+            "dropStaticCam": null
+        });
+        fs::write(
+            dir.join("keybinds.json"),
+            serde_json::to_string_pretty(&legacy_json).unwrap(),
+        )
+        .unwrap();
+
+        let mut store = ProfileStore::new(&dir);
+        assert_eq!(
+            store.get_keybinds()[&ManipulationAction::MoveForward].len(),
+            1
+        );
+        assert!(store.get_keybinds()[&ManipulationAction::DropStaticCam].is_empty());
+
+        let extra = InputBinding::Keyboard {
+            vk_code: 0x26,
+            modifiers: vec![],
+            display: "Up".to_string(),
+        };
+        store.set_keybind(ManipulationAction::DropStaticCam, Some(0), Some(extra.clone()));
+        store.set_keybind(
+            ManipulationAction::DropStaticCam,
+            Some(1),
+            Some(InputBinding::Keyboard {
+                vk_code: 0x77,
+                modifiers: vec![],
+                display: "F8".to_string(),
+            }),
+        );
+        assert_eq!(
+            store.get_keybinds()[&ManipulationAction::DropStaticCam].len(),
+            2
+        );
+
+        // Remove first slot -> second promotes cleanly
+        store.set_keybind(ManipulationAction::DropStaticCam, Some(0), None);
+        assert_eq!(
+            store.get_keybinds()[&ManipulationAction::DropStaticCam].len(),
+            1
+        );
+        assert_eq!(
+            store.get_keybinds()[&ManipulationAction::DropStaticCam][0],
+            InputBinding::Keyboard {
+                vk_code: 0x77,
+                modifiers: vec![],
+                display: "F8".to_string(),
+            }
+        );
+
+        let reloaded = ProfileStore::new(&dir);
+        assert_eq!(
+            reloaded.get_keybinds()[&ManipulationAction::DropStaticCam].len(),
+            1
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

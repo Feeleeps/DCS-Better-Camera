@@ -202,6 +202,15 @@ pub fn sanitize_preset(
         .map(|n| n.round() as i32)
         .unwrap_or(idx as i32);
 
+    let extra_bindings = if include_bindings {
+        obj.get("extraBindings")
+            .and_then(|v| v.as_array())
+            .map(|arr| arr.iter().filter_map(|item| sanitize_binding(Some(item))).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
     Some(CameraPreset {
         id,
         name,
@@ -218,6 +227,7 @@ pub fn sanitize_preset(
         } else {
             None
         },
+        extra_bindings,
         order,
     })
 }
@@ -255,7 +265,7 @@ pub fn build_export_document(
             .map(|p| {
                 let mut cloned = p.clone();
                 if !include_bindings {
-                    cloned.binding = None;
+                    cloned.clear_all_bindings();
                 }
                 cloned
             })
@@ -404,7 +414,11 @@ pub fn preview_imported_profile(raw_input: &str) -> Result<ProfileImportPreview,
         .iter()
         .filter(|p| p.mode == CameraMode::External)
         .count();
-    let bindings_count = doc.presets.iter().filter(|p| p.binding.is_some()).count();
+    let bindings_count = doc
+        .presets
+        .iter()
+        .filter(|p| !p.all_bindings().is_empty())
+        .count();
 
     Ok(ProfileImportPreview {
         aircraft_id: doc.aircraft_id,

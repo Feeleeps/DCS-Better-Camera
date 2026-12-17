@@ -252,7 +252,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] flex items-start gap-2 text-xs text-[#A1A1A6]">
                 <Monitor className="w-4 h-4 text-[#85858B] shrink-0 mt-0.5" strokeWidth={1.5} />
                 <span>
-                  For the <kbd className="px-1.5 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] font-mono-tabular text-[#EDEDED]">{keybinds.toggleOverlay?.display ?? 'Alt+O'}</kbd>{' '}
+                  For the <kbd className="px-1.5 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] font-mono-tabular text-[#EDEDED]">{keybinds.toggleOverlay?.[0]?.display ?? 'Alt+O'}</kbd>{' '}
                   overlay to appear inside DCS World, keep DCS <strong className="text-[#EDEDED] font-medium">Full screen</strong> unchecked (borderless or windowed).
                 </span>
               </div>
@@ -420,7 +420,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] text-[11px] text-[#A1A1A6] flex items-center gap-2">
                 <Info className="w-4 h-4 text-[#85858B] shrink-0" strokeWidth={1.5} />
                 <span>
-                  You can always capture new views with <kbd className="px-1.5 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] font-mono-tabular text-[#EDEDED]">{keybinds.capturePreset?.display ?? 'Alt+K'}</kbd> or share profiles later from Cameras.
+                  You can always capture new views with <kbd className="px-1.5 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] font-mono-tabular text-[#EDEDED]">{keybinds.capturePreset?.[0]?.display ?? 'Alt+K'}</kbd> or share profiles later from Cameras.
                 </span>
               </div>
             </div>
@@ -444,25 +444,25 @@ export const FirstTimeSetupFlow: React.FC = () => {
                     Show / hide in-sim UI
                   </span>
                   <kbd className="font-mono-tabular px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] text-[#EDEDED]">
-                    {keybinds.toggleOverlay?.display ?? 'Alt+O'}
+                    {keybinds.toggleOverlay?.[0]?.display ?? 'Alt+O'}
                   </kbd>
                 </div>
                 <div className="flex items-center justify-between text-[#A1A1A6]">
                   <span>Mouse look / zoom</span>
                   <kbd className="font-mono-tabular px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] text-[#EDEDED]">
-                    {keybinds.mouseLookHold?.display ?? 'Right Mouse'} + Scroll
+                    {keybinds.mouseLookHold?.[0]?.display ?? 'Right Mouse'} + Scroll
                   </kbd>
                 </div>
                 <div className="flex items-center justify-between text-[#A1A1A6]">
                   <span>Save current view</span>
                   <kbd className="font-mono-tabular px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] text-[#EDEDED]">
-                    {keybinds.capturePreset?.display ?? 'Alt+K'}
+                    {keybinds.capturePreset?.[0]?.display ?? 'Alt+K'}
                   </kbd>
                 </div>
                 <div className="flex items-center justify-between text-[#A1A1A6]">
                   <span>Return to active view</span>
                   <kbd className="font-mono-tabular px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] text-[#EDEDED]">
-                    {keybinds.resetCamera?.display ?? 'Alt+R'}
+                    {keybinds.resetCamera?.[0]?.display ?? 'Alt+R'}
                   </kbd>
                 </div>
               </div>
@@ -482,7 +482,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
                   <div className="text-[11px] text-[#85858B] mt-1">
                     Runs quietly in the background. Press{' '}
                     <span className="text-[#EDEDED] font-mono-tabular">
-                      {keybinds.toggleOverlay?.display ?? 'Alt+O'}
+                      {keybinds.toggleOverlay?.[0]?.display ?? 'Alt+O'}
                     </span>{' '}
                     inside DCS for Compact UI, or open Full UI from the tray icon.
                   </div>

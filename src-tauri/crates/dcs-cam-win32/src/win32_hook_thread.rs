@@ -64,9 +64,9 @@ pub struct WorkerConfig {
     pub wheel_zoom_enabled: bool,
     pub only_when_dcs_focused: bool,
     pub native_view_paused: bool,
-    pub mouse_look_button: Option<MouseBindButton>,
+    pub mouse_look_buttons: Vec<MouseBindButton>,
     pub mouse_look_deadzone_px: f64,
-    pub suppress_wheel_binding: Option<InputBinding>,
+    pub suppress_wheel_bindings: Vec<InputBinding>,
     pub suppressed_keys: Vec<SuppressedKeyCombo>,
     pub suppressed_mouse: Vec<SuppressedMouseCombo>,
 }
@@ -78,9 +78,9 @@ impl Default for WorkerConfig {
             wheel_zoom_enabled: true,
             only_when_dcs_focused: true,
             native_view_paused: false,
-            mouse_look_button: Some(MouseBindButton::Right),
+            mouse_look_buttons: vec![MouseBindButton::Right],
             mouse_look_deadzone_px: 8.0,
-            suppress_wheel_binding: None,
+            suppress_wheel_bindings: Vec::new(),
             suppressed_keys: Vec::new(),
             suppressed_mouse: Vec::new(),
         }
@@ -350,10 +350,10 @@ fn is_wheel_zoom_paused(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
     if rt.joy_wheel_suppressed.load(Ordering::Relaxed) {
         return true;
     }
-    match cfg.suppress_wheel_binding.as_ref() {
-        Some(InputBinding::Keyboard {
+    cfg.suppress_wheel_bindings.iter().any(|b| match b {
+        InputBinding::Keyboard {
             vk_code, modifiers, ..
-        }) => {
+        } => {
             let vks = rt.held_vks.lock().unwrap();
             if !vks.contains(vk_code) {
                 return false;
@@ -363,9 +363,9 @@ fn is_wheel_zoom_paused(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
             }
             mods_match(modifiers, &get_worker_modifiers(&vks))
         }
-        Some(InputBinding::Mouse {
+        InputBinding::Mouse {
             button, modifiers, ..
-        }) => {
+        } => {
             if !rt.held_mouse.lock().unwrap().contains(button) {
                 return false;
             }
@@ -376,17 +376,18 @@ fn is_wheel_zoom_paused(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
             mods_match(modifiers, &get_worker_modifiers(&vks))
         }
         _ => false,
-    }
+    })
 }
 
 fn should_swallow_wheel(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
     if !can_suppress_for_dcs(rt, cfg) || is_wheel_zoom_paused(rt, cfg) {
         return false;
     }
-    cfg.wheel_zoom_enabled
-        || cfg
-            .mouse_look_button
-            .is_some_and(|b| rt.held_mouse.lock().unwrap().contains(&b))
+    if cfg.wheel_zoom_enabled {
+        return true;
+    }
+    let held = rt.held_mouse.lock().unwrap();
+    cfg.mouse_look_buttons.iter().any(|b| held.contains(b))
 }
 
 #[derive(Clone, Copy)]
@@ -470,7 +471,7 @@ fn handle_mouse_button_event(
         let _ = rt.tx.send(HookEvent::MouseDown(btn));
         let suppress = should_suppress_mouse_button(rt, btn, true, false);
         let cfg = rt.config.lock().unwrap().clone();
-        if suppress && cfg.mouse_look_button == Some(btn) && cfg.mouse_look_deadzone_px > 0.0 {
+        if suppress && cfg.mouse_look_buttons.contains(&btn) && cfg.mouse_look_deadzone_px > 0.0 {
             rt.smart_mouse_gate
                 .lock()
                 .unwrap()

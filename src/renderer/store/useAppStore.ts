@@ -329,7 +329,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   startRecording: async (target) => {
     set({ recordingTarget: target });
-    await window.dcsCam.startRecording(target);
+    try {
+      await window.dcsCam.startRecording(target);
+    } catch (err) {
+      set({ recordingTarget: null });
+      throw err;
+    }
   },
 
   cancelRecording: async () => {

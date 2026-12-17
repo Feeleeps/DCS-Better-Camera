@@ -89,11 +89,11 @@ export const SetupPage: React.FC = () => {
     try {
       await window.dcsCam.expandCockpitRange(dcsPath);
       setStatusMessage(
-        'Expanded cockpit 6DOF movement range in Config/View/View.lua (with backup). Restart DCS World for the wider range to take effect.'
+        'Expanded cockpit movement range in Config/View/View.lua (with backup). Restart DCS World for the wider range to take effect.'
       );
     } catch (err) {
       setStatusMessage(
-        err instanceof Error ? err.message : 'Failed to expand cockpit 6DOF range'
+        err instanceof Error ? err.message : 'Failed to expand cockpit movement range'
       );
     } finally {
       setBusyPath(null);
@@ -106,7 +106,7 @@ export const SetupPage: React.FC = () => {
     try {
       await window.dcsCam.restoreCockpitRange(dcsPath);
       setStatusMessage(
-        'Restored default DCS View.lua cockpit 6DOF range. Restart DCS World for the change to take effect.'
+        'Restored default DCS View.lua cockpit movement range. Restart DCS World for the change to take effect.'
       );
     } finally {
       setBusyPath(null);
@@ -122,7 +122,7 @@ export const SetupPage: React.FC = () => {
             <div>
               <h1 className="text-sm font-medium text-[#EDEDED] flex items-center gap-2">
                 <HardDriveDownload className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                DCS World integration
+                DCS World setup
               </h1>
               <p className="text-xs text-[#85858B] mt-1">
                 Installs the camera script into your DCS Saved Games folder
@@ -133,7 +133,7 @@ export const SetupPage: React.FC = () => {
                 onClick={() => updateSettings({ onboardingCompleted: false })}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
-                Setup wizard
+                Run setup wizard
               </button>
               <button
                 onClick={() => window.dcsCam.browseDcsPath()}
@@ -220,32 +220,32 @@ export const SetupPage: React.FC = () => {
                               className="px-2.5 py-1 rounded-[6px] bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                             >
                               {inst.cameraKeysReady
-                                ? 'Backup and unbind DCS camera keys'
-                                : 'Unbind DCS keys (start DCS once first)'}
+                                ? 'Unbind conflicting DCS camera keys'
+                                : 'Unbind DCS keys (launch DCS once first)'}
                             </button>
                           )}
                           {inst.cockpitRangeExpanded ? (
                             <button
                               disabled={busyPath === inst.path}
                               onClick={() => handleRestoreRange(inst.path)}
-                              title="Restore original DCS View.lua TrackIR translation limits"
+                              title="Restore original DCS View.lua cockpit movement limits"
                               className="px-2.5 py-1 rounded-[6px] bg-[#4CC38A]/10 hover:bg-[#4CC38A]/20 text-[#4CC38A] border border-[#4CC38A]/30 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
                             >
-                              Restore View.lua range
+                              Restore cockpit range
                             </button>
                           ) : (
                             <button
                               disabled={busyPath === inst.path}
                               onClick={() => handleExpandRange(inst.path)}
-                              title="Expands Saved Games Config/View/View.lua TrackIR gains so internal views reach the whole cockpit"
+                              title="Expands Saved Games Config/View/View.lua limits so cockpit views can move further around the cockpit"
                               className="px-2.5 py-1 rounded-[6px] bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                             >
-                              Expand cockpit 6DOF range
+                              Expand cockpit range
                             </button>
                           )}
                         </div>
                         <p className="text-[11px] text-[#85858B]">
-                          DCS loads input and View.lua files on startup — restart DCS after unbinding, expanding 6DOF range, or restoring.
+                          DCS loads input and View.lua files on startup — restart DCS after changing keys or cockpit range.
                         </p>
                       </div>
                     )}

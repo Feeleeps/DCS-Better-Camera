@@ -281,7 +281,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
                         Install DCS camera hook and export script
                       </div>
                       <div className="text-[11px] text-[#85858B] mt-1">
-                        Required for 6DOF cockpit and external camera control. Safely chains with existing Export.lua scripts.
+                        Required for cockpit and external camera control. Safely chains with existing Export.lua scripts.
                       </div>
                     </div>
                     <button
@@ -312,7 +312,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
                     <div>
                       <div className="text-xs font-medium text-[#EDEDED] flex items-center gap-2">
                         <Maximize2 className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                        Expand cockpit 6DOF movement range
+                        Expand cockpit movement range
                         {activeInstall.cockpitRangeExpanded && (
                           <CheckCircle2 className="w-4 h-4 text-[#4CC38A]" strokeWidth={1.5} />
                         )}
@@ -326,7 +326,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
                       onClick={() =>
                         runAction(async () => {
                           await window.dcsCam.expandCockpitRange(activeInstall.path);
-                          return 'Expanded cockpit 6DOF limits in View.lua (with backup). Restart DCS if currently running.';
+                          return 'Expanded cockpit movement range in View.lua (with backup). Restart DCS if currently running.';
                         })
                       }
                       className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] cursor-pointer shrink-0 disabled:opacity-45"
@@ -454,13 +454,13 @@ export const FirstTimeSetupFlow: React.FC = () => {
                   </kbd>
                 </div>
                 <div className="flex items-center justify-between text-[#A1A1A6]">
-                  <span>Capture current view</span>
+                  <span>Save current view</span>
                   <kbd className="font-mono-tabular px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] text-[#EDEDED]">
                     {keybinds.capturePreset?.display ?? 'Alt+K'}
                   </kbd>
                 </div>
                 <div className="flex items-center justify-between text-[#A1A1A6]">
-                  <span>Reset active view</span>
+                  <span>Return to active view</span>
                   <kbd className="font-mono-tabular px-2 py-0.5 rounded-[4px] bg-[#232325] border border-[#EDEDED]/[0.1] text-[#EDEDED]">
                     {keybinds.resetCamera?.display ?? 'Alt+R'}
                   </kbd>

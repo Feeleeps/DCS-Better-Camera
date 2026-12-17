@@ -299,6 +299,7 @@ pub enum ManipulationAction {
     ZoomIn,
     ZoomOut,
     MouseLookHold,
+    SuppressWheelZoom,
     SpeedFast,
     SpeedSlow,
     SpeedIncrease,
@@ -315,7 +316,7 @@ pub enum ManipulationAction {
 }
 
 impl ManipulationAction {
-    pub const ALL: [ManipulationAction; 28] = [
+    pub const ALL: [ManipulationAction; 29] = [
         Self::MoveForward,
         Self::MoveBackward,
         Self::MoveLeft,
@@ -331,6 +332,7 @@ impl ManipulationAction {
         Self::ZoomIn,
         Self::ZoomOut,
         Self::MouseLookHold,
+        Self::SuppressWheelZoom,
         Self::SpeedFast,
         Self::SpeedSlow,
         Self::SpeedIncrease,
@@ -363,6 +365,7 @@ impl ManipulationAction {
             Self::ZoomIn => "zoomIn",
             Self::ZoomOut => "zoomOut",
             Self::MouseLookHold => "mouseLookHold",
+            Self::SuppressWheelZoom => "suppressWheelZoom",
             Self::SpeedFast => "speedFast",
             Self::SpeedSlow => "speedSlow",
             Self::SpeedIncrease => "speedIncrease",

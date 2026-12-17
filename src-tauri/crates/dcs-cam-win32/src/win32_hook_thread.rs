@@ -1,5 +1,5 @@
 use dcs_cam_core::time_util::now_epoch_ms;
-use dcs_cam_core::types::{ConnectedJoystick, ModifierKey, MouseBindButton};
+use dcs_cam_core::types::{ConnectedJoystick, InputBinding, ModifierKey, MouseBindButton};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
@@ -18,6 +18,7 @@ use windows_sys::Win32::Media::Multimedia::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::{
     RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
 };
@@ -31,13 +32,13 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetWindowThreadProcessId,
     PeekMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HHOOK,
-    KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_REMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN,
-    WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PM_REMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL,
+    WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 use crate::smart_mouse::{SmartMouseEndAction, SmartMouseSwitchGate};
-use crate::vk_codes::normalize_vk_code;
+use crate::vk_codes::{is_modifier_vk, normalize_vk_code};
 
 const SYNTHETIC_MOUSE_TAG: usize = 0x4443_5342;
 const JOY_FLAGS: u32 = (JOY_RETURNBUTTONS | JOY_RETURNPOV | JOY_RETURNCENTERED) as u32;
@@ -62,6 +63,7 @@ pub struct WorkerConfig {
     pub native_view_paused: bool,
     pub mouse_look_button: Option<MouseBindButton>,
     pub mouse_look_deadzone_px: f64,
+    pub suppress_wheel_binding: Option<InputBinding>,
     pub suppressed_keys: Vec<SuppressedKeyCombo>,
     pub suppressed_mouse: Vec<SuppressedMouseCombo>,
 }
@@ -75,6 +77,7 @@ impl Default for WorkerConfig {
             native_view_paused: false,
             mouse_look_button: Some(MouseBindButton::Right),
             mouse_look_deadzone_px: 8.0,
+            suppress_wheel_binding: None,
             suppressed_keys: Vec::new(),
             suppressed_mouse: Vec::new(),
         }
@@ -122,9 +125,11 @@ pub enum HookEvent {
 struct HookRuntime {
     tx: Sender<HookEvent>,
     config: Mutex<WorkerConfig>,
-    recording_active: AtomicBool,
+    recording_active: Arc<AtomicBool>,
+    joy_wheel_suppressed: Arc<AtomicBool>,
     dcs_focused: AtomicBool,
     held_vks: Mutex<HashSet<u32>>,
+    held_mouse: Mutex<HashSet<MouseBindButton>>,
     suppressed_held_vks: Mutex<HashSet<u32>>,
     suppressed_held_mouse: Mutex<HashSet<MouseBindButton>>,
     smart_mouse_gate: Mutex<SmartMouseSwitchGate>,
@@ -154,9 +159,11 @@ impl Win32HookThread {
         let runtime = Arc::new(HookRuntime {
             tx,
             config: Mutex::new(initial_config),
-            recording_active: AtomicBool::new(false),
+            recording_active: Arc::new(AtomicBool::new(false)),
+            joy_wheel_suppressed: Arc::new(AtomicBool::new(false)),
             dcs_focused: AtomicBool::new(false),
             held_vks: Mutex::new(HashSet::new()),
+            held_mouse: Mutex::new(HashSet::new()),
             suppressed_held_vks: Mutex::new(HashSet::new()),
             suppressed_held_mouse: Mutex::new(HashSet::new()),
             smart_mouse_gate: Mutex::new(SmartMouseSwitchGate::default()),
@@ -193,6 +200,14 @@ impl Win32HookThread {
         if active {
             abort_smart_mouse_safely(&self.runtime);
         }
+    }
+
+    pub fn recording_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.runtime.recording_active)
+    }
+
+    pub fn joy_wheel_suppressed_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.runtime.joy_wheel_suppressed)
     }
 
     pub fn stop(&mut self) {
@@ -305,6 +320,54 @@ fn should_suppress_mouse_button(
     false
 }
 
+fn is_wheel_zoom_paused(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
+    if rt.joy_wheel_suppressed.load(Ordering::Relaxed) {
+        return true;
+    }
+    match cfg.suppress_wheel_binding.as_ref() {
+        Some(InputBinding::Keyboard {
+            vk_code, modifiers, ..
+        }) => {
+            let vks = rt.held_vks.lock().unwrap();
+            if !vks.contains(vk_code) {
+                return false;
+            }
+            if is_modifier_vk(*vk_code) {
+                return true;
+            }
+            mods_match(modifiers, &get_worker_modifiers(&vks))
+        }
+        Some(InputBinding::Mouse {
+            button, modifiers, ..
+        }) => {
+            if !rt.held_mouse.lock().unwrap().contains(button) {
+                return false;
+            }
+            if modifiers.is_empty() {
+                return true;
+            }
+            let vks = rt.held_vks.lock().unwrap();
+            mods_match(modifiers, &get_worker_modifiers(&vks))
+        }
+        _ => false,
+    }
+}
+
+fn should_swallow_wheel(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
+    if rt.recording_active.load(Ordering::Relaxed)
+        || !cfg.suppress_bound_keys
+        || cfg.native_view_paused
+        || !rt.dcs_focused.load(Ordering::Relaxed)
+        || is_wheel_zoom_paused(rt, cfg)
+    {
+        return false;
+    }
+    cfg.wheel_zoom_enabled
+        || cfg
+            .mouse_look_button
+            .is_some_and(|b| rt.held_mouse.lock().unwrap().contains(&b))
+}
+
 #[derive(Clone, Copy)]
 enum SyntheticMouseMode {
     Down,
@@ -360,6 +423,7 @@ fn abort_smart_mouse_safely(rt: &HookRuntime) {
 
 fn handle_mouse_button_event(rt: &HookRuntime, btn: MouseBindButton, is_down: bool) -> bool {
     if is_down {
+        rt.held_mouse.lock().unwrap().insert(btn);
         let _ = rt.tx.send(HookEvent::MouseDown(btn));
         let suppress = should_suppress_mouse_button(rt, btn, true, false);
         let cfg = rt.config.lock().unwrap().clone();
@@ -373,6 +437,7 @@ fn handle_mouse_button_event(rt: &HookRuntime, btn: MouseBindButton, is_down: bo
         return suppress;
     }
 
+    rt.held_mouse.lock().unwrap().remove(&btn);
     let active_matches = rt.smart_mouse_gate.lock().unwrap().active_button() == Some(btn);
     if active_matches {
         let action = rt.smart_mouse_gate.lock().unwrap().end_press(btn);
@@ -466,12 +531,7 @@ unsafe extern "system" fn mouse_hook_proc(
                 if delta != 0 {
                     let _ = rt.tx.send(HookEvent::MouseWheel(delta));
                     let cfg = rt.config.lock().unwrap().clone();
-                    if !rt.recording_active.load(Ordering::Relaxed)
-                        && cfg.suppress_bound_keys
-                        && cfg.wheel_zoom_enabled
-                        && !cfg.native_view_paused
-                        && rt.dcs_focused.load(Ordering::Relaxed)
-                    {
+                    if should_swallow_wheel(&rt, &cfg) {
                         return 1;
                     }
                 }
@@ -769,8 +829,11 @@ impl JoyPollState {
 
 fn run_hook_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
     unsafe {
-        let kb = SetWindowsHookExW(WH_KEYBOARD_LL, Some(kb_hook_proc), std::ptr::null_mut(), 0);
-        let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), std::ptr::null_mut(), 0);
+        let mut msg: MSG = std::mem::zeroed();
+        PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+        let hmod = GetModuleHandleW(std::ptr::null());
+        let kb = SetWindowsHookExW(WH_KEYBOARD_LL, Some(kb_hook_proc), hmod, 0);
+        let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), hmod, 0);
         KB_HOOK_HANDLE.store(kb as isize, Ordering::Relaxed);
         MOUSE_HOOK_HANDLE.store(mouse as isize, Ordering::Relaxed);
 
@@ -784,7 +847,6 @@ fn run_hook_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
             },
         });
 
-        let mut msg: MSG = std::mem::zeroed();
         let mut joy_state = JoyPollState::new();
         let mut tick_count: u64 = 0;
         let mut prev_focused = false;
@@ -837,5 +899,28 @@ fn run_hook_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
         }
         KB_HOOK_HANDLE.store(0, Ordering::Relaxed);
         MOUSE_HOOK_HANDLE.store(0, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn win32_ll_hooks_install_successfully() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut th = Win32HookThread::start(tx, WorkerConfig::default());
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut got_status = None;
+        while std::time::Instant::now() < deadline {
+            if let Ok(ev) = rx.recv_timeout(Duration::from_millis(50)) {
+                if let HookEvent::Status { hooks_active, error } = ev {
+                    got_status = Some((hooks_active, error));
+                    break;
+                }
+            }
+        }
+        th.stop();
+        assert_eq!(got_status, Some((true, None)));
     }
 }

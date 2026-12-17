@@ -81,7 +81,7 @@ export const CompactView: React.FC = () => {
           <span className="text-[11px] text-[#85858B]">
             {isInt
               ? getPresetInternalViewType(preset) === 'instrument'
-                ? 'Mounted'
+                ? 'Fixed'
                 : ''
               : preset.attachMode}
           </span>
@@ -104,15 +104,16 @@ export const CompactView: React.FC = () => {
             onClick={() =>
               captureAsNewPreset(telemetry.activeMode, telemetry.attachMode)
             }
+            title="Save your current DCS camera angle as a new preset"
             className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] font-medium text-xs transition-colors duration-150 active:scale-[0.98] cursor-pointer"
           >
             <Camera className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Capture view
+            Save view
           </button>
 
           <button
             onClick={dropStaticWorldCam}
-            title="Drop temporary static camera above and behind the tail (session-only)"
+            title="Drop temporary world camera above and behind the tail (not saved)"
             className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
               isStaticWorldActive
                 ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
@@ -128,18 +129,18 @@ export const CompactView: React.FC = () => {
             onClick={() => activePreset && updatePresetFromCurrent(activePreset)}
             title={
               activePreset
-                ? `Update "${activePreset.name}" from current camera`
+                ? `Overwrite "${activePreset.name}" with current live camera`
                 : 'Select a view first'
             }
             className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer disabled:opacity-40"
           >
             <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Update
+            Overwrite
           </button>
 
           <button
             onClick={resetCamera}
-            title="Reset camera to active preset"
+            title="Return camera to active preset"
             className="p-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />

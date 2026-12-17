@@ -128,6 +128,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   zoomIn: { kind: 'keyboard', vkCode: 0xbb, modifiers: ['alt'], display: 'Alt+=' },
   zoomOut: { kind: 'keyboard', vkCode: 0xbd, modifiers: ['alt'], display: 'Alt+-' },
   mouseLookHold: { kind: 'mouse', button: 'right', modifiers: [], display: 'Right Mouse' },
+  suppressWheelZoom: null,
   speedFast: { kind: 'keyboard', vkCode: 0x10, modifiers: [], display: 'Shift' },
   speedSlow: { kind: 'keyboard', vkCode: 0x11, modifiers: [], display: 'Ctrl' },
   speedIncrease: null,
@@ -151,34 +152,35 @@ export interface ActionMeta {
 }
 
 export const ACTION_METADATA: ActionMeta[] = [
-  { action: 'moveForward', label: 'Move Forward', category: 'translation', description: 'Translate along camera forward axis' },
-  { action: 'moveBackward', label: 'Move Backward', category: 'translation', description: 'Translate backward along camera axis' },
-  { action: 'moveLeft', label: 'Strafe Left', category: 'translation', description: 'Translate left relative to camera' },
-  { action: 'moveRight', label: 'Strafe Right', category: 'translation', description: 'Translate right relative to camera' },
-  { action: 'moveUp', label: 'Move Up', category: 'translation', description: 'Translate upward relative to camera' },
-  { action: 'moveDown', label: 'Move Down', category: 'translation', description: 'Translate downward relative to camera' },
-  { action: 'panLeft', label: 'Pan Left', category: 'orientation', description: 'Rotate camera yaw left' },
-  { action: 'panRight', label: 'Pan Right', category: 'orientation', description: 'Rotate camera yaw right' },
-  { action: 'tiltUp', label: 'Tilt Up', category: 'orientation', description: 'Pitch camera upward' },
-  { action: 'tiltDown', label: 'Tilt Down', category: 'orientation', description: 'Pitch camera downward' },
-  { action: 'rollLeft', label: 'Roll Left', category: 'orientation', description: 'Bank camera counter-clockwise' },
-  { action: 'rollRight', label: 'Roll Right', category: 'orientation', description: 'Bank camera clockwise' },
-  { action: 'zoomIn', label: 'Zoom In (FOV -)', category: 'orientation', description: 'Narrow field of view' },
-  { action: 'zoomOut', label: 'Zoom Out (FOV +)', category: 'orientation', description: 'Widen field of view' },
-  { action: 'mouseLookHold', label: 'Mouse-Look Hold', category: 'modifiers', description: 'Hold to rotate camera with mouse' },
-  { action: 'speedFast', label: 'Fast Speed Modifier', category: 'modifiers', description: 'Hold for rapid movement' },
-  { action: 'speedSlow', label: 'Precision Modifier', category: 'modifiers', description: 'Hold for fine adjustments' },
-  { action: 'speedIncrease', label: 'Increase Move Speed', category: 'modifiers', description: 'Step up base camera translation speed' },
-  { action: 'speedDecrease', label: 'Decrease Move Speed', category: 'modifiers', description: 'Step down base camera translation speed' },
-  { action: 'resetCamera', label: 'Reset Camera', category: 'system', description: 'Return to active preset pose' },
-  { action: 'toggleHeadtracker', label: 'Toggle TrackIR Hand-off', category: 'system', description: 'Pause/resume camera override' },
-  { action: 'toggleOverlay', label: 'Show / Hide UI', category: 'system', description: 'Fade the app window in or out over DCS' },
-  { action: 'capturePreset', label: 'Capture Current View', category: 'system', description: 'Save current DCS camera as preset' },
+  { action: 'moveForward', label: 'Move Forward', category: 'translation', description: 'Move forward along the view direction' },
+  { action: 'moveBackward', label: 'Move Backward', category: 'translation', description: 'Move backward along the view direction' },
+  { action: 'moveLeft', label: 'Move Left', category: 'translation', description: 'Slide left relative to the camera' },
+  { action: 'moveRight', label: 'Move Right', category: 'translation', description: 'Slide right relative to the camera' },
+  { action: 'moveUp', label: 'Move Up', category: 'translation', description: 'Move upward' },
+  { action: 'moveDown', label: 'Move Down', category: 'translation', description: 'Move downward' },
+  { action: 'panLeft', label: 'Look Left', category: 'orientation', description: 'Turn camera left' },
+  { action: 'panRight', label: 'Look Right', category: 'orientation', description: 'Turn camera right' },
+  { action: 'tiltUp', label: 'Look Up', category: 'orientation', description: 'Tilt camera upward' },
+  { action: 'tiltDown', label: 'Look Down', category: 'orientation', description: 'Tilt camera downward' },
+  { action: 'rollLeft', label: 'Roll Left', category: 'orientation', description: 'Tilt horizon counter-clockwise' },
+  { action: 'rollRight', label: 'Roll Right', category: 'orientation', description: 'Tilt horizon clockwise' },
+  { action: 'zoomIn', label: 'Zoom In', category: 'orientation', description: 'Zoom in closer' },
+  { action: 'zoomOut', label: 'Zoom Out', category: 'orientation', description: 'Zoom out wider' },
+  { action: 'mouseLookHold', label: 'Hold to Mouse-Look', category: 'modifiers', description: 'Hold while moving the mouse to look around' },
+  { action: 'suppressWheelZoom', label: 'Pause Scroll Zoom (Hold)', category: 'modifiers', description: 'Hold to scroll cockpit knobs without zooming the camera' },
+  { action: 'speedFast', label: 'Hold for Fast Speed', category: 'modifiers', description: 'Hold to move faster' },
+  { action: 'speedSlow', label: 'Hold for Fine Speed', category: 'modifiers', description: 'Hold for slow, precise adjustments' },
+  { action: 'speedIncrease', label: 'Increase Move Speed', category: 'modifiers', description: 'Step up base camera movement speed' },
+  { action: 'speedDecrease', label: 'Decrease Move Speed', category: 'modifiers', description: 'Step down base camera movement speed' },
+  { action: 'resetCamera', label: 'Return to Active View', category: 'system', description: 'Reset camera back to the active preset' },
+  { action: 'toggleHeadtracker', label: 'Toggle TrackIR Hand-off', category: 'system', description: 'Pause or resume TrackIR head tracking' },
+  { action: 'toggleOverlay', label: 'Show / Hide Window', category: 'system', description: 'Show or hide the compact window inside DCS' },
+  { action: 'capturePreset', label: 'Save Current View', category: 'system', description: 'Save where you are looking as a new preset' },
   { action: 'nextInternal', label: 'Next Internal View', category: 'system', description: 'Cycle forward through cockpit views' },
   { action: 'prevInternal', label: 'Previous Internal View', category: 'system', description: 'Cycle backward through cockpit views' },
   { action: 'nextExternal', label: 'Next External View', category: 'system', description: 'Cycle forward through external views' },
   { action: 'prevExternal', label: 'Previous External View', category: 'system', description: 'Cycle backward through external views' },
-  { action: 'dropStaticCam', label: 'Drop Static World Cam', category: 'system', description: 'Pin a free static camera at current world position' },
+  { action: 'dropStaticCam', label: 'Drop Temp Static Cam', category: 'system', description: 'Drop a temporary static camera at your current position' },
 ];
 
 export function createStarterPresets(): CameraPreset[] {
@@ -306,7 +308,7 @@ export function createDefaultWatcherStatus(): DcsWatcherStatus {
   };
 }
 
-export function createDefaultUpdateStatus(currentVersion = '1.0.0'): AppUpdateStatus {
+export function createDefaultUpdateStatus(currentVersion = '1.0.1'): AppUpdateStatus {
   return {
     phase: 'idle',
     currentVersion,

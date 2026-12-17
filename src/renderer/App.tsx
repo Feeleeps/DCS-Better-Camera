@@ -10,7 +10,7 @@ import { SetupPage } from './pages/SetupPage';
 import { useAppStore } from './store/useAppStore';
 
 export const App: React.FC = () => {
-  const { initialized, activeTab, settings, init } = useAppStore();
+  const { initialized, activeTab, settings, recordingTarget, init } = useAppStore();
   const [windowFocused, setWindowFocused] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.hasFocus() : false
   );
@@ -70,6 +70,26 @@ export const App: React.FC = () => {
       window.removeEventListener('blur', onBlur);
     };
   }, [init]);
+
+  useEffect(() => {
+    if (!recordingTarget) return;
+    const suppressKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+    };
+    const suppressContext = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', suppressKey, true);
+    window.addEventListener('keyup', suppressKey, true);
+    window.addEventListener('keypress', suppressKey, true);
+    window.addEventListener('contextmenu', suppressContext, true);
+    return () => {
+      window.removeEventListener('keydown', suppressKey, true);
+      window.removeEventListener('keyup', suppressKey, true);
+      window.removeEventListener('keypress', suppressKey, true);
+      window.removeEventListener('contextmenu', suppressContext, true);
+    };
+  }, [recordingTarget]);
 
   if (!initialized) {
     return (

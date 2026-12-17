@@ -150,6 +150,7 @@ export type ManipulationAction =
   | 'zoomIn'
   | 'zoomOut'
   | 'mouseLookHold'
+  | 'suppressWheelZoom'
   | 'speedFast'
   | 'speedSlow'
   | 'speedIncrease'

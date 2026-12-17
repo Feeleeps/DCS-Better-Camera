@@ -188,6 +188,7 @@ pub fn default_keybinds() -> KeybindMap {
             display: "Right Mouse".to_string(),
         }),
     );
+    map.insert(ManipulationAction::SuppressWheelZoom, None);
     map.insert(ManipulationAction::SpeedFast, kb(0x10, vec![], "Shift"));
     map.insert(ManipulationAction::SpeedSlow, kb(0x11, vec![], "Ctrl"));
     map.insert(ManipulationAction::SpeedIncrease, None);
@@ -226,9 +227,10 @@ pub fn action_label(action: ManipulationAction) -> &'static str {
         ManipulationAction::RollRight => "Roll Right",
         ManipulationAction::ZoomIn => "Zoom In (FOV -)",
         ManipulationAction::ZoomOut => "Zoom Out (FOV +)",
-        ManipulationAction::MouseLookHold => "Mouse-Look Hold",
-        ManipulationAction::SpeedFast => "Fast Speed Modifier",
-        ManipulationAction::SpeedSlow => "Precision Modifier",
+        ManipulationAction::MouseLookHold => "Hold to Mouse-Look",
+        ManipulationAction::SuppressWheelZoom => "Pause Scroll Zoom (Hold)",
+        ManipulationAction::SpeedFast => "Hold for Fast Speed",
+        ManipulationAction::SpeedSlow => "Hold for Fine Speed",
         ManipulationAction::SpeedIncrease => "Increase Move Speed",
         ManipulationAction::SpeedDecrease => "Decrease Move Speed",
         ManipulationAction::ResetCamera => "Reset Camera",

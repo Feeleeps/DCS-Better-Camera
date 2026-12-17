@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Cpu, Download, ExternalLink, Gamepad2, Mouse, RotateCcw, ShieldCheck, Sliders } from 'lucide-react';
+import { Activity, Cpu, Download, ExternalLink, Gamepad2, Monitor, Mouse, RotateCcw, ShieldCheck, Sliders } from 'lucide-react';
 import { DEFAULT_CAMERA_EFFECTS } from '../../shared/defaults';
 import { CameraEffectsSettings } from '../../shared/types';
 import {
@@ -42,7 +42,7 @@ export const SettingsPage: React.FC = () => {
         <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
             <Sliders className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-            Speed and smoothness
+            Camera speed and smoothing
           </div>
           {(
             [
@@ -81,7 +81,7 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'fastMultiplier',
-                label: 'Fast boost',
+                label: 'Fast speed multiplier',
                 min: 1.5,
                 max: 10,
                 step: 0.5,
@@ -92,7 +92,7 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'slowMultiplier',
-                label: 'Precision mode',
+                label: 'Fine speed multiplier',
                 min: 0.05,
                 max: 0.8,
                 step: 0.05,
@@ -103,7 +103,7 @@ export const SettingsPage: React.FC = () => {
               },
               {
                 key: 'inertia',
-                label: 'Smoothness / inertia',
+                label: 'Movement smoothing',
                 min: 0.01,
                 max: 0.5,
                 step: 0.01,
@@ -149,7 +149,7 @@ export const SettingsPage: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
               <Activity className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-              Pilot camera effects
+              Pilot head effects
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -173,7 +173,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           <p className="text-[11px] text-[#85858B]">
-            Applies only to <strong className="text-[#A1A1A6] font-medium">Pilot</strong> cockpit views. Hard mounted instrument views stay completely locked.
+            Applies only to <strong className="text-[#A1A1A6] font-medium">Pilot head</strong> cockpit views. <strong className="text-[#A1A1A6] font-medium">Fixed panel</strong> views stay completely steady.
           </p>
 
           {(
@@ -270,7 +270,7 @@ export const SettingsPage: React.FC = () => {
         <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
             <Mouse className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-            Mouse and wheel
+            Mouse and scroll wheel
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
@@ -303,9 +303,9 @@ export const SettingsPage: React.FC = () => {
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[#A1A1A6]">
-                Right-click switch filter{' '}
+                Cockpit switch click guard{' '}
                 <span className="text-[11px] text-[#85858B] ml-1">
-                  (ignore tiny mouse jitter when clicking cockpit switches)
+                  (ignores tiny movement when right-clicking cockpit switches)
                 </span>
               </span>
               <span className="font-mono-tabular text-[#EDEDED]">
@@ -375,27 +375,32 @@ export const SettingsPage: React.FC = () => {
             </label>
           </div>
 
-          <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer pt-1">
-            <span>Mouse wheel zooms without holding look button</span>
+          <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer pt-1">
+            <div>
+              <div className="text-[#EDEDED]">Scroll wheel always zooms</div>
+              <div className="text-[11px] text-[#85858B]">
+                When off, hold your Mouse-Look button while scrolling. When on, hold your Pause Scroll Zoom key to turn cockpit knobs.
+              </div>
+            </div>
             <input
               type="checkbox"
               checked={settings.wheelZoomEnabled}
               onChange={(e) =>
                 updateSettings({ wheelZoomEnabled: e.target.checked })
               }
-              className="accent-sky-400 cursor-pointer"
+              className="accent-sky-400 cursor-pointer shrink-0"
             />
           </label>
         </section>
 
-        {/* Input & View Behavior */}
+        {/* In-Sim Behavior */}
         <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-3">
           <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
             <ShieldCheck className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-            Input and view behavior
+            In-sim behavior
           </div>
           <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
-            <span>Only active when DCS window is focused</span>
+            <span>Only control camera when DCS window is focused</span>
             <input
               type="checkbox"
               checked={settings.onlyWhenDcsFocused}
@@ -407,9 +412,9 @@ export const SettingsPage: React.FC = () => {
           </label>
           <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
             <div>
-              <div className="text-[#EDEDED]">Auto-pause for C-130J walkaround and crew seats (3, 4, 5)</div>
+              <div className="text-[#EDEDED]">Auto-pause for C-130J walkaround and crew seats (3–5)</div>
               <div className="text-[11px] text-[#85858B]">
-                Pauses camera override on keys 3–5 in C-130J and resumes on key 1 or preset selection
+                Pauses Better Camera on keys 3–5 in C-130J and resumes on key 1 or preset selection
               </div>
             </div>
             <input
@@ -422,7 +427,7 @@ export const SettingsPage: React.FC = () => {
             />
           </label>
           <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
-            <span>Suppress bound keys from reaching DCS</span>
+            <span>Block bound Better Camera keys from also triggering DCS</span>
             <input
               type="checkbox"
               checked={settings.suppressBoundKeys}
@@ -434,9 +439,9 @@ export const SettingsPage: React.FC = () => {
           </label>
           <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
             <div>
-              <div className="text-[#EDEDED]">Auto-hide external info bar (once per flight)</div>
+              <div className="text-[#EDEDED]">Auto-hide DCS bottom info bar in external views</div>
               <div className="text-[11px] text-[#85858B]">
-                Sends DCS info bar toggle on first external view entry each flight
+                Automatically toggles off DCS's status bar once per flight when switching to an external view
               </div>
             </div>
             <input
@@ -448,8 +453,16 @@ export const SettingsPage: React.FC = () => {
               className="accent-sky-400 cursor-pointer shrink-0"
             />
           </label>
+        </section>
+
+        {/* App Window & Startup */}
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+            <Monitor className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+            App window and startup
+          </div>
           <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
-            <span>Show exact numeric metrics (m/s, °, ms)</span>
+            <span>Show exact numbers (m/s, °, ms)</span>
             <input
               type="checkbox"
               checked={settings.showExactMetrics}
@@ -461,9 +474,9 @@ export const SettingsPage: React.FC = () => {
           </label>
           <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
             <div>
-              <div className="text-[#EDEDED]">Compact UI mode</div>
+              <div className="text-[#EDEDED]">Compact in-sim overlay mode</div>
               <div className="text-[11px] text-[#85858B]">
-                Shrink window to basic camera switching, capture and reset controls
+                Shrink the window to quick view switching, saving, and reset controls
               </div>
             </div>
             <input
@@ -477,17 +490,17 @@ export const SettingsPage: React.FC = () => {
           </label>
           <div className="pt-3 border-t border-[#EDEDED]/[0.08] space-y-2">
             <div className="text-xs">
-              <div className="text-[#EDEDED]">Startup behavior (after first-time setup)</div>
+              <div className="text-[#EDEDED]">When app opens normally</div>
               <div className="text-[11px] text-[#85858B]">
-                Choose whether to launch into the system tray or open in the taskbar
+                Choose whether to start quietly in the system tray or open in the taskbar
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
                   { id: 'tray', label: 'System tray (default)' },
-                  { id: 'full', label: 'Full UI in taskbar' },
-                  { id: 'compact', label: 'Compact in taskbar' },
+                  { id: 'full', label: 'Full window' },
+                  { id: 'compact', label: 'Compact overlay' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -516,7 +529,7 @@ export const SettingsPage: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
               <Cpu className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-              Background and DCS lifecycle
+              DCS auto-start and auto-close
             </div>
             <span className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#85858B]">
               <span

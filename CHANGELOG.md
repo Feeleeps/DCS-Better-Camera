@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.1
+
+### Fixes & Improvements
+- **Fixed Setting Keybinds:** Preserved held modifier keys (`Alt`, `Ctrl`, `Shift`) while recording combos, added support for binding standalone modifier keys (`Shift`/`Ctrl`/`Alt`), prevented WebView2 from hijacking `Space`/`Enter`/`Right Mouse` during capture, and properly re-enabled key suppression when capture finishes.
+- **Pause Scroll Zoom Keybind:** Added a **Pause Scroll Zoom (Hold)** binding under **Keybinds → Mouse, zoom and speed modifiers** so you can hold a key/button while scrolling cockpit knobs without zooming the camera.
+- **Cleaner UI & One-Time Snap Views Import:** Clarified labels across Cameras, Compact View, Keybinds, Settings, and Setup, and shrunk **Import snap views** into a compact icon button after first use for each aircraft.
+
 ## v1.0.0
 
 ### Highlights

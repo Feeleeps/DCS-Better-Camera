@@ -14,10 +14,10 @@ import { DcsClashBanner } from '../components/DcsClashBanner';
 type KeybindsSubTab = 'controls' | 'views';
 
 const CATEGORY_TITLES: Record<ActionMeta['category'], string> = {
-  translation: 'Movement (6DOF)',
+  translation: 'Camera movement',
   orientation: 'Look and zoom',
-  modifiers: 'Mouse-look and speed modifiers',
-  system: 'View cycling and system',
+  modifiers: 'Mouse, zoom and speed modifiers',
+  system: 'View switching and window',
 };
 
 export const KeybindsPage: React.FC = () => {
@@ -161,9 +161,14 @@ export const KeybindsPage: React.FC = () => {
                           key={item.action}
                           className="px-4 py-2 flex items-center justify-between gap-4 hover:bg-[#232325]/40 transition-colors duration-150"
                         >
-                          <span className="text-xs font-medium text-[#EDEDED]">
-                            {item.label}
-                          </span>
+                          <div>
+                            <div className="text-xs font-medium text-[#EDEDED]">
+                              {item.label}
+                            </div>
+                            <div className="text-[11px] text-[#85858B]">
+                              {item.description}
+                            </div>
+                          </div>
                           <KeybindCaptureButton
                             binding={keybinds[item.action]}
                             target={{ kind: 'action', action: item.action }}

@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  Download,
   Eye,
   GripVertical,
   Keyboard,
@@ -98,6 +97,14 @@ export const CamerasPage: React.FC = () => {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [shareModal, setShareModal] = useState<'export' | 'import' | null>(null);
   const [snapToast, setSnapToast] = useState<string | null>(null);
+  const [snapImportedByAircraft, setSnapImportedByAircraft] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('dcs-cam-snap-imported');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
 
@@ -299,7 +306,21 @@ export const CamerasPage: React.FC = () => {
     }
   };
 
+  const snapViewsAlreadyImported = Boolean(
+    snapImportedByAircraft[activeAircraftId] ||
+      presets.some((p) => p.id.startsWith('snap-'))
+  );
+
   const handleImportSnapViews = async () => {
+    setSnapImportedByAircraft((prev) => {
+      const next = { ...prev, [activeAircraftId]: true };
+      try {
+        localStorage.setItem('dcs-cam-snap-imported', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
     const res = await importSnapViews();
     const msg =
       res.importedCount > 0
@@ -405,7 +426,7 @@ export const CamerasPage: React.FC = () => {
           <span className="text-[11px] text-[#85858B] group-hover:hidden">
             {isInternal
               ? getPresetInternalViewType(preset) === 'instrument'
-                ? 'Mounted'
+                ? 'Fixed'
                 : 'Pilot'
               : ATTACH_LABELS[preset.attachMode]}
           </span>
@@ -505,15 +526,16 @@ export const CamerasPage: React.FC = () => {
                 onClick={() =>
                   captureAsNewPreset(telemetry.activeMode, telemetry.attachMode)
                 }
+                title="Save your current DCS camera angle as a new view preset"
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EDEDED] hover:bg-white text-[#0F0F10] font-medium text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition-colors duration-150 active:scale-[0.98] cursor-pointer"
               >
                 <Camera className="w-4 h-4" strokeWidth={1.5} />
-                Capture view
+                Save current view
               </button>
 
               <button
                 onClick={dropStaticWorldCam}
-                title="Drop temporary static camera above and behind the tail (session-only, does not save a preset)"
+                title="Drop a temporary world camera above and behind the tail (session-only, does not save a preset)"
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
                   isStaticWorldActive
                     ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
@@ -521,47 +543,33 @@ export const CamerasPage: React.FC = () => {
                 }`}
               >
                 <MapPin className={`w-4 h-4 ${isStaticWorldActive ? 'text-amber-300' : 'text-[#A1A1A6]'}`} strokeWidth={1.5} />
-                Static cam
-              </button>
-
-              <button
-                onClick={() =>
-                  upsertPreset({
-                    id: `preset-${Date.now()}`,
-                    name: 'New View',
-                    mode: filterMode === 'external' ? 'external' : 'internal',
-                    ...(filterMode !== 'external' ? { internalViewType: 'pilot' as const } : {}),
-                    attachMode: 'rigid',
-                    pose:
-                      filterMode === 'external'
-                        ? { x: -12, y: 3, z: 0, yaw: 0, pitch: -8, roll: 0, fov: 65 }
-                        : { x: 0, y: 0, z: 0, yaw: 0, pitch: -8, roll: 0, fov: 75 },
-                    transitionDurationMs: settings.defaultTransitionMs,
-                    easing: settings.defaultEasing,
-                    releaseToHeadtracker: false,
-                    includeInCycle: true,
-                    binding: null,
-                    order: presets.length,
-                  })
-                }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer"
-              >
-                <Plus className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                New
+                Temp static cam
               </button>
 
               <button
                 onClick={handleImportSnapViews}
-                title="Import saved DCS SnapViews.lua presets for this aircraft"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
+                title={
+                  snapViewsAlreadyImported
+                    ? 'Snap views imported — click to re-import from DCS SnapViews.lua'
+                    : 'One-time import of your existing DCS SnapViews.lua presets for this aircraft'
+                }
+                className={
+                  snapViewsAlreadyImported
+                    ? 'relative p-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#85858B] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer'
+                    : 'flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer'
+                }
               >
                 <Upload className="w-4 h-4" strokeWidth={1.5} />
-                Import snap views
+                {snapViewsAlreadyImported ? (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#4CC38A] ring-2 ring-[#141415]" />
+                ) : (
+                  <span>Import snap views</span>
+                )}
               </button>
 
               <button
                 onClick={() => setShareModal('export')}
-                title="Share or import camera view profiles"
+                title="Export or import aircraft camera profiles"
                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
                 <Share2 className="w-4 h-4" strokeWidth={1.5} />
@@ -570,17 +578,17 @@ export const CamerasPage: React.FC = () => {
 
               <button
                 onClick={resetCamera}
-                title="Reset camera to active preset"
+                title="Return camera to active preset"
                 className="p-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" strokeWidth={1.5} />
               </button>
 
-              {/* Profile actions submenu */}
+              {/* More library actions */}
               <div className="relative">
                 <button
                   onClick={() => setProfileMenuOpen((v) => !v)}
-                  title="Profile actions"
+                  title="More view actions"
                   className="p-1.5 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
                 >
                   <MoreHorizontal className="w-4 h-4" strokeWidth={1.5} />
@@ -593,33 +601,39 @@ export const CamerasPage: React.FC = () => {
                   >
                     <button
                       onClick={() => {
+                        upsertPreset({
+                          id: `preset-${Date.now()}`,
+                          name: 'New View',
+                          mode: filterMode === 'external' ? 'external' : 'internal',
+                          ...(filterMode !== 'external' ? { internalViewType: 'pilot' as const } : {}),
+                          attachMode: 'rigid',
+                          pose:
+                            filterMode === 'external'
+                              ? { x: -12, y: 3, z: 0, yaw: 0, pitch: -8, roll: 0, fov: 65 }
+                              : { x: 0, y: 0, z: 0, yaw: 0, pitch: -8, roll: 0, fov: 75 },
+                          transitionDurationMs: settings.defaultTransitionMs,
+                          easing: settings.defaultEasing,
+                          releaseToHeadtracker: false,
+                          includeInCycle: true,
+                          binding: null,
+                          order: presets.length,
+                        });
+                        setProfileMenuOpen(false);
+                      }}
+                      className="w-full px-3 py-2 text-left text-[#EDEDED] hover:bg-[#232325] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+                      Create blank view
+                    </button>
+                    <button
+                      onClick={() => {
                         importStarterPresets();
                         setProfileMenuOpen(false);
                       }}
                       className="w-full px-3 py-2 text-left text-[#EDEDED] hover:bg-[#232325] flex items-center gap-2 cursor-pointer"
                     >
                       <Layers className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                      Add starter presets
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShareModal('import');
-                        setProfileMenuOpen(false);
-                      }}
-                      className="w-full px-3 py-2 text-left text-[#EDEDED] hover:bg-[#232325] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Upload className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                      Import profile
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShareModal('export');
-                        setProfileMenuOpen(false);
-                      }}
-                      className="w-full px-3 py-2 text-left text-[#EDEDED] hover:bg-[#232325] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                      Export profile
+                      Add starter views
                     </button>
                   </div>
                 )}
@@ -627,10 +641,10 @@ export const CamerasPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Native DCS Views */}
+          {/* Built-in DCS Views */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-[#85858B] pr-1">
-              DCS views
+              Built-in DCS views
             </span>
             {DCS_NATIVE_VIEWS.map((v) => {
               const isActive =
@@ -668,7 +682,7 @@ export const CamerasPage: React.FC = () => {
           {/* Status / Toast Banners inside pinned header */}
           {telemetry.connected && telemetry.source === 'dcs' && !telemetry.commandsLoaded && (
             <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200">
-              Restart DCS World once to finish loading cockpit 6DOF commands and Snap View offsets.
+              Restart DCS World once to finish loading cockpit camera controls and Snap View offsets.
             </div>
           )}
           {snapToast && (
@@ -794,7 +808,7 @@ export const CamerasPage: React.FC = () => {
                   setShowFineTune(true);
                   toggleInspectorCollapsed(false);
                 }}
-                title="Position and angles (6DOF)"
+                title="Position and angles"
                 className="p-2 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
                 <Sliders className="w-4 h-4" strokeWidth={1.5} />
@@ -804,7 +818,7 @@ export const CamerasPage: React.FC = () => {
                   setShowTransitionOpts(true);
                   toggleInspectorCollapsed(false);
                 }}
-                title="Transition and behavior"
+                title="Transition and cycling"
                 className="p-2 rounded-lg bg-[#19191B] hover:bg-[#232325] border border-[#EDEDED]/[0.08] text-[#A1A1A6] hover:text-[#EDEDED] transition-colors duration-150 cursor-pointer"
               >
                 <Timer className="w-4 h-4" strokeWidth={1.5} />
@@ -816,7 +830,7 @@ export const CamerasPage: React.FC = () => {
         <aside className="w-80 shrink-0 border-l border-[#EDEDED]/[0.08] bg-[#0F0F10] p-4 overflow-y-auto flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#85858B]">
-              View customizer
+              View settings
             </span>
             <button
               onClick={() => toggleInspectorCollapsed(true)}
@@ -870,8 +884,8 @@ export const CamerasPage: React.FC = () => {
                     <div className="grid grid-cols-2 gap-1">
                       {(
                         [
-                          { id: 'pilot', label: 'Pilot (effects)' },
-                          { id: 'instrument', label: 'Hard mounted' },
+                          { id: 'pilot', label: 'Pilot head' },
+                          { id: 'instrument', label: 'Fixed panel' },
                         ] as { id: InternalViewType; label: string }[]
                       ).map((vt) => {
                         const activeType = getPresetInternalViewType(selectedPreset);
@@ -903,8 +917,8 @@ export const CamerasPage: React.FC = () => {
                     </div>
                     <p className="text-[11px] text-[#85858B] leading-snug">
                       {getPresetInternalViewType(selectedPreset) === 'instrument'
-                        ? 'Hard mounted for switches, panels and instruments (no shake or look-ahead).'
-                        : 'Dynamic pilot head look-ahead, G-inertia and touchdown shake.'}
+                        ? 'Stays completely steady for clicking switches, panels, and instruments.'
+                        : 'Uses pilot head effects (look-ahead, G-inertia, and touchdown shake).'}
                     </p>
                   </div>
                 ) : (
@@ -981,11 +995,11 @@ export const CamerasPage: React.FC = () => {
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     onClick={() => updatePresetFromCurrent(selectedPreset)}
-                    title="Overwrite this view with your current camera position and zoom"
+                    title="Overwrite this preset with where your DCS camera is looking right now"
                     className="flex-1 flex items-center justify-center gap-2 py-1.5 px-3 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-[#A1A1A6]" strokeWidth={1.5} />
-                    Update from camera
+                    Overwrite from live view
                   </button>
                   <button
                     onClick={() => duplicatePreset(selectedPreset.id)}
@@ -1005,7 +1019,7 @@ export const CamerasPage: React.FC = () => {
                 >
                   <span className="flex items-center gap-2">
                     <Sliders className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                    Position and angles (6DOF)
+                    Position & angles
                   </span>
                   {showFineTune ? (
                     <ChevronDown className="w-4 h-4 text-[#85858B]" strokeWidth={1.5} />
@@ -1136,7 +1150,7 @@ export const CamerasPage: React.FC = () => {
                 >
                   <span className="flex items-center gap-2">
                     <Timer className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
-                    Transition and behavior
+                    Transition & cycling
                   </span>
                   {showTransitionOpts ? (
                     <ChevronDown className="w-4 h-4 text-[#85858B]" strokeWidth={1.5} />

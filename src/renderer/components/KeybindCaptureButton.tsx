@@ -33,7 +33,21 @@ export const KeybindCaptureButton: React.FC<Props> = ({
   return (
     <div className="flex items-center gap-2">
       <button
-        onClick={() => (isRecording ? cancelRecording() : startRecording(target))}
+        type="button"
+        onClick={(e) => {
+          e.currentTarget.blur();
+          if (isRecording) {
+            cancelRecording();
+          } else {
+            startRecording(target);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (isRecording) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
         className={`px-3 py-1 rounded-[6px] text-xs font-mono-tabular transition-colors duration-150 cursor-pointer border min-w-32 text-center ${
           isRecording
             ? 'bg-sky-500/15 text-sky-300 border-sky-400/70'

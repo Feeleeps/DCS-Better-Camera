@@ -106,6 +106,9 @@ struct InputState {
     presets: Vec<CameraPreset>,
     settings: AppSettings,
     recording_target: Option<RecordingTarget>,
+    pending_modifier_tap: Option<u32>,
+    hook_recording: Option<Arc<AtomicBool>>,
+    hook_joy_wheel_suppressed: Option<Arc<AtomicBool>>,
     app_focused: bool,
     typing_in_input: bool,
     native_view_paused: bool,
@@ -236,6 +239,33 @@ impl InputState {
         }
     }
 
+    fn sync_joy_wheel_suppressed(&self) {
+        if let Some(flag) = &self.hook_joy_wheel_suppressed {
+            let held = matches!(
+                self.keybinds.get(&ManipulationAction::SuppressWheelZoom),
+                Some(Some(InputBinding::Joystick { .. }))
+            ) && self.is_action_held(ManipulationAction::SuppressWheelZoom);
+            flag.store(held, Ordering::Relaxed);
+        }
+    }
+
+    fn finish_recording(
+        &mut self,
+        binding: Option<InputBinding>,
+        cancelled: bool,
+    ) -> Option<RecordingResult> {
+        let target = self.recording_target.take()?;
+        self.pending_modifier_tap = None;
+        if let Some(flag) = &self.hook_recording {
+            flag.store(false, Ordering::Relaxed);
+        }
+        Some(RecordingResult {
+            cancelled,
+            binding,
+            target,
+        })
+    }
+
     fn build_worker_config(&self) -> WorkerConfig {
         let mut suppressed_keys = Vec::new();
         let mut suppressed_mouse = Vec::new();
@@ -282,6 +312,11 @@ impl InputState {
             _ => None,
         };
 
+        let suppress_wheel_binding = self
+            .keybinds
+            .get(&ManipulationAction::SuppressWheelZoom)
+            .and_then(|o| o.clone());
+
         WorkerConfig {
             suppress_bound_keys: self.settings.suppress_bound_keys,
             wheel_zoom_enabled: self.settings.wheel_zoom_enabled,
@@ -289,6 +324,7 @@ impl InputState {
             native_view_paused: self.native_view_paused,
             mouse_look_button,
             mouse_look_deadzone_px: self.settings.mouse_look_deadzone_px,
+            suppress_wheel_binding,
             suppressed_keys,
             suppressed_mouse,
         }
@@ -330,6 +366,9 @@ impl InputManager {
             presets: Vec::new(),
             settings,
             recording_target: None,
+            pending_modifier_tap: None,
+            hook_recording: None,
+            hook_joy_wheel_suppressed: None,
             app_focused: false,
             typing_in_input: false,
             native_view_paused: false,
@@ -346,6 +385,11 @@ impl InputManager {
         let initial_cfg = state.lock().unwrap().build_worker_config();
         let (tx, rx) = mpsc::channel();
         let hook_thread = Win32HookThread::start(tx, initial_cfg);
+        {
+            let mut st = state.lock().unwrap();
+            st.hook_recording = Some(hook_thread.recording_flag());
+            st.hook_joy_wheel_suppressed = Some(hook_thread.joy_wheel_suppressed_flag());
+        }
         let running = Arc::new(AtomicBool::new(true));
 
         let st_clone = Arc::clone(&state);
@@ -418,19 +462,20 @@ impl InputManager {
     }
 
     pub fn start_recording(&self, target: RecordingTarget) {
-        self.state.lock().unwrap().recording_target = Some(target);
+        {
+            let mut s = self.state.lock().unwrap();
+            s.recording_target = Some(target);
+            s.pending_modifier_tap = None;
+            s.held_vks.clear();
+        }
         self.hook_thread.set_recording(true);
     }
 
     pub fn cancel_recording<O: InputObserver>(&self, observer: &O) {
-        let target = self.state.lock().unwrap().recording_target.take();
-        if let Some(t) = target {
+        let res = self.state.lock().unwrap().finish_recording(None, true);
+        if let Some(r) = res {
             self.hook_thread.set_recording(false);
-            observer.on_recording_result(RecordingResult {
-                cancelled: true,
-                binding: None,
-                target: t,
-            });
+            observer.on_recording_result(r);
         }
     }
 
@@ -523,13 +568,19 @@ fn process_hook_event<O: InputObserver>(
 
                 if s.recording_target.is_some() {
                     if vk == 0x1b {
-                        let target = s.recording_target.take().unwrap();
-                        KeyOutcome::RecResult(RecordingResult {
-                            cancelled: true,
-                            binding: None,
-                            target,
-                        })
-                    } else if !is_modifier_vk(vk) {
+                        s.finish_recording(None, true)
+                            .map(KeyOutcome::RecResult)
+                            .unwrap_or(KeyOutcome::None)
+                    } else if is_modifier_vk(vk) {
+                        if !was_held {
+                            s.pending_modifier_tap = if s.get_current_modifiers().len() == 1 {
+                                Some(vk)
+                            } else {
+                                None
+                            };
+                        }
+                        KeyOutcome::None
+                    } else {
                         let mods = s.get_current_modifiers();
                         let prefix = format_modifiers_prefix(&mods);
                         let key_name = vk_to_name(vk);
@@ -538,18 +589,16 @@ fn process_hook_event<O: InputObserver>(
                         } else {
                             format!("{prefix}+{key_name}")
                         };
-                        let target = s.recording_target.take().unwrap();
-                        KeyOutcome::RecResult(RecordingResult {
-                            cancelled: false,
-                            binding: Some(InputBinding::Keyboard {
+                        s.finish_recording(
+                            Some(InputBinding::Keyboard {
                                 vk_code: vk,
                                 modifiers: mods,
                                 display,
                             }),
-                            target,
-                        })
-                    } else {
-                        KeyOutcome::None
+                            false,
+                        )
+                        .map(KeyOutcome::RecResult)
+                        .unwrap_or(KeyOutcome::None)
                     }
                 } else if !was_held {
                     let edge = EdgePayload::Keyboard(vk);
@@ -598,7 +647,25 @@ fn process_hook_event<O: InputObserver>(
         }
         HookEvent::KeyUp(raw_vk) => {
             let vk = normalize_vk_code(raw_vk);
-            state.lock().unwrap().held_vks.remove(&vk);
+            let rec = {
+                let mut s = state.lock().unwrap();
+                s.held_vks.remove(&vk);
+                if s.recording_target.is_some() && s.pending_modifier_tap == Some(vk) {
+                    s.finish_recording(
+                        Some(InputBinding::Keyboard {
+                            vk_code: vk,
+                            modifiers: Vec::new(),
+                            display: vk_to_name(vk),
+                        }),
+                        false,
+                    )
+                } else {
+                    None
+                }
+            };
+            if let Some(r) = rec {
+                observer.on_recording_result(r);
+            }
         }
         HookEvent::MouseDown(btn) => {
             enum MouseOutcome {
@@ -625,16 +692,16 @@ fn process_hook_event<O: InputObserver>(
                     } else {
                         format!("{prefix}+{label}")
                     };
-                    let target = s.recording_target.take().unwrap();
-                    MouseOutcome::RecResult(RecordingResult {
-                        cancelled: false,
-                        binding: Some(InputBinding::Mouse {
+                    s.finish_recording(
+                        Some(InputBinding::Mouse {
                             button: btn,
                             modifiers: mods,
                             display,
                         }),
-                        target,
-                    })
+                        false,
+                    )
+                    .map(MouseOutcome::RecResult)
+                    .unwrap_or(MouseOutcome::None)
                 } else if !was_held {
                     let edge = EdgePayload::Mouse(btn);
                     if s.is_input_allowed() {
@@ -694,7 +761,10 @@ fn process_hook_event<O: InputObserver>(
         HookEvent::MouseWheel(delta) => {
             let mut s = state.lock().unwrap();
             if s.recording_target.is_none() && !s.native_view_paused && s.is_input_allowed() {
-                if s.settings.wheel_zoom_enabled || s.is_action_held(ManipulationAction::MouseLookHold) {
+                if !s.is_action_held(ManipulationAction::SuppressWheelZoom)
+                    && (s.settings.wheel_zoom_enabled
+                        || s.is_action_held(ManipulationAction::MouseLookHold))
+                {
                     s.pending_wheel_delta += delta as f64;
                 }
             }
@@ -715,7 +785,9 @@ fn process_hook_event<O: InputObserver>(
         }
         HookEvent::JoyButtonUp { joy_id, button } => {
             let key = format!("joy:{joy_id}:button:{button}");
-            state.lock().unwrap().held_joy_controls.remove(&key);
+            let mut s = state.lock().unwrap();
+            s.held_joy_controls.remove(&key);
+            s.sync_joy_wheel_suppressed();
         }
         HookEvent::JoyPovDown {
             joy_id,
@@ -733,7 +805,9 @@ fn process_hook_event<O: InputObserver>(
         }
         HookEvent::JoyPovUp { joy_id, dir } => {
             let key = format!("joy:{joy_id}:pov:{dir}");
-            state.lock().unwrap().held_joy_controls.remove(&key);
+            let mut s = state.lock().unwrap();
+            s.held_joy_controls.remove(&key);
+            s.sync_joy_wheel_suppressed();
         }
     }
 }
@@ -757,6 +831,7 @@ fn handle_joy_down<O: InputObserver>(
         let key = format!("joy:{joy_id}:{}:{index}", control.as_str());
         let was_held = s.held_joy_controls.contains(&key);
         s.held_joy_controls.insert(key);
+        s.sync_joy_wheel_suppressed();
         if s.recording_target.is_some() {
             let display = match control {
                 JoystickControl::Button => format!("{device_name} Btn {index}"),
@@ -765,18 +840,18 @@ fn handle_joy_down<O: InputObserver>(
                     POV_NAMES.get(index as usize).copied().unwrap_or("?")
                 ),
             };
-            let target = s.recording_target.take().unwrap();
-            JoyOutcome::RecResult(RecordingResult {
-                cancelled: false,
-                binding: Some(InputBinding::Joystick {
+            s.finish_recording(
+                Some(InputBinding::Joystick {
                     joy_id,
                     device_name,
                     control,
                     index,
                     display,
                 }),
-                target,
-            })
+                false,
+            )
+            .map(JoyOutcome::RecResult)
+            .unwrap_or(JoyOutcome::None)
         } else if !was_held || control == JoystickControl::Pov {
             let edge = EdgePayload::Joystick {
                 joy_id,
@@ -888,9 +963,12 @@ fn tick_axis_loop<O: InputObserver>(state: &Arc<Mutex<InputState>>, observer: &O
             s.pending_mouse_dx = 0.0;
             s.pending_mouse_dy = 0.0;
             s.pending_wheel_delta = 0.0;
-            s.held_vks.clear();
-            s.held_mouse_buttons.clear();
-            s.held_joy_controls.clear();
+            if s.recording_target.is_none() {
+                s.held_vks.clear();
+                s.held_mouse_buttons.clear();
+                s.held_joy_controls.clear();
+                s.sync_joy_wheel_suppressed();
+            }
             if !s.sent_zero_last_tick {
                 s.sent_zero_last_tick = true;
                 Some(AxisRates {
@@ -1022,5 +1100,221 @@ fn tick_axis_loop<O: InputObserver>(state: &Arc<Mutex<InputState>>, observer: &O
 
     if let Some(rates) = emit_rates {
         observer.on_axis_input(rates);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dcs_cam_core::defaults::{default_keybinds, default_settings};
+
+    struct TestObserver {
+        results: Mutex<Vec<RecordingResult>>,
+    }
+
+    impl TestObserver {
+        fn new() -> Self {
+            Self {
+                results: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl InputObserver for TestObserver {
+        fn on_status(&self, _status: InputStatus) {}
+        fn on_axis_input(&self, _rates: AxisRates) {}
+        fn on_native_dcs_view_key(&self, _view: DcsNativeView) {}
+        fn on_seat_key_pressed(&self, _seat: u8) {}
+        fn on_trigger_preset_cycle(&self, _preset_ids: Vec<String>) {}
+        fn on_trigger_action(&self, _action: ManipulationAction) {}
+        fn on_recording_result(&self, result: RecordingResult) {
+            self.results.lock().unwrap().push(result);
+        }
+    }
+
+    fn make_state(hook_flag: Arc<AtomicBool>) -> Arc<Mutex<InputState>> {
+        Arc::new(Mutex::new(InputState {
+            held_vks: HashSet::new(),
+            held_mouse_buttons: HashSet::new(),
+            held_joy_controls: HashSet::new(),
+            pending_mouse_dx: 0.0,
+            pending_mouse_dy: 0.0,
+            pending_wheel_delta: 0.0,
+            mouse_look_filter: MouseLookDragFilter::default(),
+            keybinds: default_keybinds(),
+            presets: Vec::new(),
+            settings: default_settings(),
+            recording_target: None,
+            pending_modifier_tap: None,
+            hook_recording: Some(hook_flag),
+            hook_joy_wheel_suppressed: None,
+            app_focused: true,
+            typing_in_input: false,
+            native_view_paused: false,
+            status: InputStatus {
+                hooks_active: true,
+                dcs_focused: false,
+                dcs_running: false,
+                connected_joysticks: Vec::new(),
+                error: None,
+            },
+            sent_zero_last_tick: true,
+        }))
+    }
+
+    #[test]
+    fn recording_preserves_modifiers_across_axis_ticks_and_clears_hook_flag() {
+        let hook_flag = Arc::new(AtomicBool::new(true));
+        let st = make_state(Arc::clone(&hook_flag));
+        let obs = TestObserver::new();
+
+        st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
+            action: ManipulationAction::MoveForward,
+        });
+
+        // Hold Left Alt (0xA4 -> normalized 0x12)
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0xA4));
+        // Multiple axis ticks pass while DCS is unfocused
+        tick_axis_loop(&st, &obs);
+        tick_axis_loop(&st, &obs);
+        // Press W (0x57)
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x57));
+
+        let results = obs.results.lock().unwrap();
+        assert_eq!(results.len(), 1);
+        assert!(!results[0].cancelled);
+        assert_eq!(
+            results[0].binding,
+            Some(InputBinding::Keyboard {
+                vk_code: 0x57,
+                modifiers: vec![ModifierKey::Alt],
+                display: "Alt+W".to_string(),
+            })
+        );
+        assert!(!hook_flag.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn recording_captures_standalone_modifier_on_tap_and_combo_otherwise() {
+        let hook_flag = Arc::new(AtomicBool::new(true));
+        let st = make_state(Arc::clone(&hook_flag));
+        let obs = TestObserver::new();
+
+        st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
+            action: ManipulationAction::SpeedFast,
+        });
+
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0xA0)); // LShift
+        tick_axis_loop(&st, &obs);
+        process_hook_event(&st, &obs, HookEvent::KeyUp(0xA0));
+
+        assert_eq!(
+            obs.results.lock().unwrap()[0].binding,
+            Some(InputBinding::Keyboard {
+                vk_code: 0x10,
+                modifiers: vec![],
+                display: "Shift".to_string(),
+            })
+        );
+        assert!(!hook_flag.load(Ordering::Relaxed));
+
+        // Multi-modifier combo: Ctrl + Shift + A
+        hook_flag.store(true, Ordering::Relaxed);
+        st.lock().unwrap().recording_target = Some(RecordingTarget::Preset {
+            aircraft_id: "FA-18C_hornet".to_string(),
+            preset_id: "p1".to_string(),
+        });
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0xA2)); // LCtrl
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0xA0)); // LShift
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x41)); // A
+
+        assert_eq!(
+            obs.results.lock().unwrap()[1].binding,
+            Some(InputBinding::Keyboard {
+                vk_code: 0x41,
+                modifiers: vec![ModifierKey::Ctrl, ModifierKey::Shift],
+                display: "Ctrl+Shift+A".to_string(),
+            })
+        );
+        assert!(!hook_flag.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn recording_mouse_button_resets_hook_flag() {
+        let hook_flag = Arc::new(AtomicBool::new(true));
+        let st = make_state(Arc::clone(&hook_flag));
+        let obs = TestObserver::new();
+
+        st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
+            action: ManipulationAction::MouseLookHold,
+        });
+        process_hook_event(&st, &obs, HookEvent::MouseDown(MouseBindButton::Right));
+
+        assert_eq!(
+            obs.results.lock().unwrap()[0].binding,
+            Some(InputBinding::Mouse {
+                button: MouseBindButton::Right,
+                modifiers: vec![],
+                display: "Right Mouse".to_string(),
+            })
+        );
+        assert!(!hook_flag.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn recording_types_roundtrip_camel_case_json() {
+        let target: RecordingTarget =
+            serde_json::from_str(r#"{"kind":"action","action":"moveForward"}"#).unwrap();
+        assert_eq!(
+            target,
+            RecordingTarget::Action {
+                action: ManipulationAction::MoveForward
+            }
+        );
+        let preset_target: RecordingTarget = serde_json::from_str(
+            r#"{"kind":"preset","aircraftId":"FA-18C_hornet","presetId":"starter-pilot-hud"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            preset_target,
+            RecordingTarget::Preset {
+                aircraft_id: "FA-18C_hornet".to_string(),
+                preset_id: "starter-pilot-hud".to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn suppress_wheel_zoom_key_blocks_scroll_zoom_while_held() {
+        let hook_flag = Arc::new(AtomicBool::new(false));
+        let st = make_state(hook_flag);
+        let obs = TestObserver::new();
+        {
+            let mut s = st.lock().unwrap();
+            s.status.dcs_focused = true;
+            s.keybinds.insert(
+                ManipulationAction::SuppressWheelZoom,
+                Some(InputBinding::Keyboard {
+                    vk_code: 0x43, // C
+                    modifiers: vec![],
+                    display: "C".to_string(),
+                }),
+            );
+        }
+
+        // Scroll with key NOT held -> accumulates wheel delta
+        process_hook_event(&st, &obs, HookEvent::MouseWheel(120));
+        assert_eq!(st.lock().unwrap().pending_wheel_delta, 120.0);
+        st.lock().unwrap().pending_wheel_delta = 0.0;
+
+        // Hold C -> scroll should be ignored
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x43));
+        process_hook_event(&st, &obs, HookEvent::MouseWheel(120));
+        assert_eq!(st.lock().unwrap().pending_wheel_delta, 0.0);
+
+        // Release C -> scroll resumes
+        process_hook_event(&st, &obs, HookEvent::KeyUp(0x43));
+        process_hook_event(&st, &obs, HookEvent::MouseWheel(-120));
+        assert_eq!(st.lock().unwrap().pending_wheel_delta, -120.0);
     }
 }

@@ -9,7 +9,7 @@ resolver = "2"
 [package]
 name = "dcs-better-camera"
 version = "1.0.0"
-description = "ChasePlane-style camera management system for DCS World"
+description = "Custom camera manager for DCS World"
 authors = ["Feeleeps"]
 edition = "2021"
 

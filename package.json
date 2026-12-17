@@ -1,7 +1,7 @@
 {
   "name": "dcs-better-camera",
   "version": "1.0.0",
-  "description": "ChasePlane-style camera management system for DCS World",
+  "description": "Custom camera manager for DCS World",
   "main": "dist-main/main/index.js",
   "build": {
     "appId": "com.dcsbettercamera.app",

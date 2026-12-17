@@ -511,7 +511,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Background & DCS Lifecycle (Zero-Electron Idle Watcher) */}
+        {/* Background & DCS Lifecycle (Idle Watcher) */}
         <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
@@ -542,14 +542,14 @@ export const SettingsPage: React.FC = () => {
 
           <label className="flex items-center justify-between gap-3 text-xs text-[#A1A1A6] cursor-pointer">
             <div>
-              <div className="text-[#EDEDED]">Zero-Electron idle watcher (auto-open into tray when DCS launches)</div>
+              <div className="text-[#EDEDED]">DCS idle watcher (auto-open into tray when DCS launches)</div>
               <div className="text-[11px] text-[#85858B]">
-                Registers a lightweight Windows sign-in watcher so Electron stays closed between flights and starts in the tray when DCS.exe opens
+                Registers a lightweight Windows sign-in watcher so the app stays closed between flights and starts in the tray when DCS.exe opens
               </div>
             </div>
             <input
               type="checkbox"
-              checked={settings.autoLaunchWithDcs ?? false}
+              checked={settings.autoLaunchWithDcs ?? true}
               disabled={!watcherStatus.supported}
               onChange={(e) =>
                 updateSettings({ autoLaunchWithDcs: e.target.checked })

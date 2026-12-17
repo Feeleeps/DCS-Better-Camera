@@ -65,7 +65,7 @@ pub fn default_settings() -> AppSettings {
         show_exact_metrics: false,
         auto_hide_external_info_bar: true,
         auto_pause_walkaround_seats: true,
-        auto_launch_with_dcs: false,
+        auto_launch_with_dcs: true,
         auto_close_with_dcs: false,
         auto_check_updates: true,
         custom_dcs_path: String::new(),

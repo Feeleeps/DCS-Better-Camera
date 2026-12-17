@@ -1,6 +1,6 @@
 # DCS Better Camera
 
-A **ChasePlane-style camera management system for DCS World** on Windows.  
+A **camera management system for DCS World** on Windows.  
 Create, organize, transition between, and share per-aircraft internal 6DOF cockpit views and external airframe/orbit/free cameras — complete with realistic, tunable pilot head effects, in-sim `Alt+O` Compact UI overlay, HOTAS/mouse/keyboard bindings, and automatic DCS conflict detection.
 
 ---

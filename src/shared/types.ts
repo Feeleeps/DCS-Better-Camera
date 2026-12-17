@@ -391,6 +391,19 @@ export interface DcsCamApi {
   resetDefaultKeybinds: () => Promise<void>;
   startRecording: (target: RecordingTarget) => Promise<void>;
   cancelRecording: () => Promise<void>;
+  submitRecordingWebKey?: (
+    vkCode: number,
+    isDown: boolean,
+    ctrl: boolean,
+    alt: boolean,
+    shift: boolean
+  ) => Promise<void>;
+  submitWebHotkey?: (
+    vkCode: number,
+    ctrl: boolean,
+    alt: boolean,
+    shift: boolean
+  ) => Promise<boolean>;
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   detectInstallations: () => Promise<DcsInstallation[]>;
   installDcsScript: (dcsPath: string) => Promise<{ backupPath: string | null }>;

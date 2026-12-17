@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::udp_bridge::AxisRates;
 use crate::vk_codes::{is_modifier_vk, normalize_vk_code, vk_to_modifier, vk_to_name};
@@ -94,6 +94,12 @@ pub trait InputObserver: Send + Sync + 'static {
     fn on_recording_result(&self, result: RecordingResult);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HotkeySource {
+    Hook,
+    Web,
+}
+
 struct InputState {
     held_vks: HashSet<u32>,
     held_mouse_buttons: HashSet<MouseBindButton>,
@@ -107,6 +113,8 @@ struct InputState {
     settings: AppSettings,
     recording_target: Option<RecordingTarget>,
     pending_modifier_tap: Option<u32>,
+    last_web_recorded_vk: Option<(u32, Instant)>,
+    last_dispatched_vk: Option<(u32, HotkeySource, Instant)>,
     hook_recording: Option<Arc<AtomicBool>>,
     hook_joy_wheel_suppressed: Option<Arc<AtomicBool>>,
     app_focused: bool,
@@ -117,6 +125,40 @@ struct InputState {
 }
 
 impl InputState {
+    fn sync_modifiers_from_web_excluding(
+        &mut self,
+        exclude_vk: u32,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+    ) {
+        if exclude_vk != 0x11 {
+            if ctrl {
+                self.held_vks.insert(0x11);
+            } else {
+                self.held_vks.remove(&0x11);
+            }
+        }
+        if exclude_vk != 0x12 {
+            if alt {
+                self.held_vks.insert(0x12);
+            } else {
+                self.held_vks.remove(&0x12);
+            }
+        }
+        if exclude_vk != 0x10 {
+            if shift {
+                self.held_vks.insert(0x10);
+            } else {
+                self.held_vks.remove(&0x10);
+            }
+        }
+    }
+
+    fn sync_modifiers_from_web(&mut self, ctrl: bool, alt: bool, shift: bool) {
+        self.sync_modifiers_from_web_excluding(0, ctrl, alt, shift);
+    }
+
     fn get_current_modifiers(&self) -> Vec<ModifierKey> {
         let mut mods = Vec::new();
         if self.held_vks.contains(&0x11) {
@@ -132,6 +174,9 @@ impl InputState {
     }
 
     fn is_input_allowed(&self) -> bool {
+        if self.typing_in_input {
+            return false;
+        }
         if !self.settings.only_when_dcs_focused {
             return true;
         }
@@ -266,6 +311,59 @@ impl InputState {
         })
     }
 
+    fn record_key_event(&mut self, vk: u32, is_down: bool) -> Option<RecordingResult> {
+        if self.recording_target.is_none() {
+            return None;
+        }
+        if is_down {
+            let was_held = self.held_vks.contains(&vk);
+            self.held_vks.insert(vk);
+            if vk == 0x1b {
+                self.finish_recording(None, true)
+            } else if is_modifier_vk(vk) {
+                if !was_held {
+                    self.pending_modifier_tap = if self.get_current_modifiers().len() == 1 {
+                        Some(vk)
+                    } else {
+                        None
+                    };
+                }
+                None
+            } else {
+                let mods = self.get_current_modifiers();
+                let prefix = format_modifiers_prefix(&mods);
+                let key_name = vk_to_name(vk);
+                let display = if prefix.is_empty() {
+                    key_name
+                } else {
+                    format!("{prefix}+{key_name}")
+                };
+                self.finish_recording(
+                    Some(InputBinding::Keyboard {
+                        vk_code: vk,
+                        modifiers: mods,
+                        display,
+                    }),
+                    false,
+                )
+            }
+        } else {
+            self.held_vks.remove(&vk);
+            if self.pending_modifier_tap == Some(vk) {
+                self.finish_recording(
+                    Some(InputBinding::Keyboard {
+                        vk_code: vk,
+                        modifiers: Vec::new(),
+                        display: vk_to_name(vk),
+                    }),
+                    false,
+                )
+            } else {
+                None
+            }
+        }
+    }
+
     fn build_worker_config(&self) -> WorkerConfig {
         let mut suppressed_keys = Vec::new();
         let mut suppressed_mouse = Vec::new();
@@ -367,6 +465,8 @@ impl InputManager {
             settings,
             recording_target: None,
             pending_modifier_tap: None,
+            last_web_recorded_vk: None,
+            last_dispatched_vk: None,
             hook_recording: None,
             hook_joy_wheel_suppressed: None,
             app_focused: false,
@@ -450,15 +550,29 @@ impl InputManager {
     }
 
     pub fn set_app_focused(&self, focused: bool) {
-        let mut s = self.state.lock().unwrap();
-        s.app_focused = focused;
-        if !focused {
-            s.typing_in_input = false;
+        {
+            let mut s = self.state.lock().unwrap();
+            s.app_focused = focused;
+            if focused {
+                s.status.dcs_focused = false;
+            } else {
+                s.typing_in_input = false;
+            }
+        }
+        if focused {
+            self.hook_thread.force_dcs_unfocused();
+        } else {
+            self.hook_thread.set_typing_in_input(false);
         }
     }
 
     pub fn set_typing_in_input(&self, typing: bool) {
         self.state.lock().unwrap().typing_in_input = typing;
+        self.hook_thread.set_typing_in_input(typing);
+    }
+
+    pub fn set_telemetry_connected(&self, connected: bool) {
+        self.hook_thread.set_telemetry_connected(connected);
     }
 
     pub fn start_recording(&self, target: RecordingTarget) {
@@ -466,9 +580,41 @@ impl InputManager {
             let mut s = self.state.lock().unwrap();
             s.recording_target = Some(target);
             s.pending_modifier_tap = None;
+            s.last_web_recorded_vk = None;
             s.held_vks.clear();
         }
         self.hook_thread.set_recording(true);
+    }
+
+    pub fn handle_web_recording_key<O: InputObserver>(
+        &self,
+        vk_code: u32,
+        is_down: bool,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        observer: &O,
+    ) {
+        handle_web_recording_key_state(
+            &self.state,
+            observer,
+            vk_code,
+            is_down,
+            ctrl,
+            alt,
+            shift,
+        );
+    }
+
+    pub fn handle_web_hotkey<O: InputObserver>(
+        &self,
+        vk_code: u32,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        observer: &O,
+    ) -> bool {
+        handle_web_hotkey_state(&self.state, observer, vk_code, ctrl, alt, shift)
     }
 
     pub fn cancel_recording<O: InputObserver>(&self, observer: &O) {
@@ -506,6 +652,114 @@ fn run_manager_loop<O: InputObserver>(
         }
         tick_axis_loop(&state, &*observer);
         thread::sleep(Duration::from_millis(16));
+    }
+}
+
+fn handle_web_recording_key_state<O: InputObserver>(
+    state: &Arc<Mutex<InputState>>,
+    observer: &O,
+    raw_vk: u32,
+    is_down: bool,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) {
+    let vk = normalize_vk_code(raw_vk);
+    if vk == 0 {
+        return;
+    }
+    let rec = {
+        let mut s = state.lock().unwrap();
+        if s.recording_target.is_none() {
+            return;
+        }
+        s.sync_modifiers_from_web_excluding(vk, ctrl, alt, shift);
+        let res = s.record_key_event(vk, is_down);
+        if res.is_some() && is_down {
+            s.last_web_recorded_vk = Some((vk, Instant::now()));
+        }
+        res
+    };
+    if let Some(r) = rec {
+        observer.on_recording_result(r);
+    }
+}
+
+fn evaluate_bound_triggers(
+    s: &mut InputState,
+    edge: &EdgePayload,
+) -> (Option<Vec<String>>, Vec<ManipulationAction>) {
+    if s.is_input_allowed() || (s.app_focused && !s.typing_in_input) {
+        if let Some(ids) = check_preset_cycle(s, edge) {
+            return (Some(ids), Vec::new());
+        }
+        let actions = collect_discrete_actions(s, edge);
+        return (None, actions);
+    }
+    if check_overlay_trigger(s, edge) {
+        return (None, vec![ManipulationAction::ToggleOverlay]);
+    }
+    (None, Vec::new())
+}
+
+fn handle_web_hotkey_state<O: InputObserver>(
+    state: &Arc<Mutex<InputState>>,
+    observer: &O,
+    raw_vk: u32,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) -> bool {
+    let vk = normalize_vk_code(raw_vk);
+    if vk == 0 || is_modifier_vk(vk) {
+        return false;
+    }
+    enum WebOutcome {
+        None,
+        PresetCycle(Vec<String>),
+        Actions(Vec<ManipulationAction>),
+    }
+    let outcome = {
+        let mut s = state.lock().unwrap();
+        if s.recording_target.is_some() || s.typing_in_input {
+            WebOutcome::None
+        } else {
+            let suppressed_recent_hook = matches!(
+                s.last_dispatched_vk,
+                Some((d_vk, HotkeySource::Hook, at))
+                    if d_vk == vk && at.elapsed() < Duration::from_millis(150)
+            );
+            if suppressed_recent_hook {
+                s.last_dispatched_vk = None;
+                WebOutcome::None
+            } else {
+                s.sync_modifiers_from_web(ctrl, alt, shift);
+                let edge = EdgePayload::Keyboard(vk);
+                let (presets, actions) = evaluate_bound_triggers(&mut s, &edge);
+                if let Some(ids) = presets {
+                    s.last_dispatched_vk = Some((vk, HotkeySource::Web, Instant::now()));
+                    WebOutcome::PresetCycle(ids)
+                } else if !actions.is_empty() {
+                    s.last_dispatched_vk = Some((vk, HotkeySource::Web, Instant::now()));
+                    WebOutcome::Actions(actions)
+                } else {
+                    WebOutcome::None
+                }
+            }
+        }
+    };
+    match outcome {
+        WebOutcome::None => false,
+        WebOutcome::PresetCycle(ids) => {
+            observer.on_trigger_preset_cycle(ids);
+            true
+        }
+        WebOutcome::Actions(acts) => {
+            for a in acts {
+                observer.on_trigger_action(a);
+            }
+            true
+        }
     }
 }
 
@@ -564,71 +818,63 @@ fn process_hook_event<O: InputObserver>(
             let outcome = {
                 let mut s = state.lock().unwrap();
                 let was_held = s.held_vks.contains(&vk);
-                s.held_vks.insert(vk);
 
                 if s.recording_target.is_some() {
-                    if vk == 0x1b {
-                        s.finish_recording(None, true)
-                            .map(KeyOutcome::RecResult)
-                            .unwrap_or(KeyOutcome::None)
-                    } else if is_modifier_vk(vk) {
-                        if !was_held {
-                            s.pending_modifier_tap = if s.get_current_modifiers().len() == 1 {
-                                Some(vk)
-                            } else {
-                                None
-                            };
-                        }
-                        KeyOutcome::None
-                    } else {
-                        let mods = s.get_current_modifiers();
-                        let prefix = format_modifiers_prefix(&mods);
-                        let key_name = vk_to_name(vk);
-                        let display = if prefix.is_empty() {
-                            key_name
-                        } else {
-                            format!("{prefix}+{key_name}")
-                        };
-                        s.finish_recording(
-                            Some(InputBinding::Keyboard {
-                                vk_code: vk,
-                                modifiers: mods,
-                                display,
-                            }),
-                            false,
-                        )
+                    s.record_key_event(vk, true)
                         .map(KeyOutcome::RecResult)
                         .unwrap_or(KeyOutcome::None)
-                    }
-                } else if !was_held {
-                    let edge = EdgePayload::Keyboard(vk);
-                    if s.is_input_allowed() {
-                        if let Some(ids) = check_preset_cycle(&mut s, &edge) {
+                } else {
+                    s.held_vks.insert(vk);
+                    let suppressed_recent_web_rec = match s.last_web_recorded_vk {
+                        Some((rec_vk, at))
+                            if rec_vk == vk && at.elapsed() < Duration::from_millis(150) =>
+                        {
+                            s.last_web_recorded_vk = None;
+                            true
+                        }
+                        _ => false,
+                    };
+                    let suppressed_recent_web_hotkey = match s.last_dispatched_vk {
+                        Some((d_vk, HotkeySource::Web, at))
+                            if d_vk == vk && at.elapsed() < Duration::from_millis(150) =>
+                        {
+                            s.last_dispatched_vk = None;
+                            true
+                        }
+                        _ => false,
+                    };
+                    if suppressed_recent_web_rec || suppressed_recent_web_hotkey || was_held {
+                        KeyOutcome::None
+                    } else {
+                        let edge = EdgePayload::Keyboard(vk);
+                        let (presets, actions) = evaluate_bound_triggers(&mut s, &edge);
+                        if let Some(ids) = presets {
+                            s.last_dispatched_vk =
+                                Some((vk, HotkeySource::Hook, Instant::now()));
                             KeyOutcome::PresetCycle(ids)
-                        } else {
-                            let actions = collect_discrete_actions(&s, &edge);
-                            if !actions.is_empty() {
-                                KeyOutcome::Actions(actions)
-                            } else if let Some(nv) = native_dcs_view_for_vk(vk) {
+                        } else if !actions.is_empty() {
+                            s.last_dispatched_vk =
+                                Some((vk, HotkeySource::Hook, Instant::now()));
+                            KeyOutcome::Actions(actions)
+                        } else if s.is_input_allowed() {
+                            if let Some(nv) = native_dcs_view_for_vk(vk) {
                                 if s.get_current_modifiers().is_empty() {
                                     s.native_view_paused = true;
                                     KeyOutcome::NativeView(nv)
                                 } else {
                                     KeyOutcome::None
                                 }
-                            } else if s.get_current_modifiers().is_empty() && (0x31..=0x35).contains(&vk) {
+                            } else if s.get_current_modifiers().is_empty()
+                                && (0x31..=0x35).contains(&vk)
+                            {
                                 KeyOutcome::SeatKey((vk - 0x30) as u8)
                             } else {
                                 KeyOutcome::None
                             }
+                        } else {
+                            KeyOutcome::None
                         }
-                    } else if check_overlay_trigger(&s, &edge) {
-                        KeyOutcome::Actions(vec![ManipulationAction::ToggleOverlay])
-                    } else {
-                        KeyOutcome::None
                     }
-                } else {
-                    KeyOutcome::None
                 }
             };
 
@@ -649,17 +895,10 @@ fn process_hook_event<O: InputObserver>(
             let vk = normalize_vk_code(raw_vk);
             let rec = {
                 let mut s = state.lock().unwrap();
-                s.held_vks.remove(&vk);
-                if s.recording_target.is_some() && s.pending_modifier_tap == Some(vk) {
-                    s.finish_recording(
-                        Some(InputBinding::Keyboard {
-                            vk_code: vk,
-                            modifiers: Vec::new(),
-                            display: vk_to_name(vk),
-                        }),
-                        false,
-                    )
+                if s.recording_target.is_some() {
+                    s.record_key_event(vk, false)
                 } else {
+                    s.held_vks.remove(&vk);
                     None
                 }
             };
@@ -704,19 +943,11 @@ fn process_hook_event<O: InputObserver>(
                     .unwrap_or(MouseOutcome::None)
                 } else if !was_held {
                     let edge = EdgePayload::Mouse(btn);
-                    if s.is_input_allowed() {
-                        if let Some(ids) = check_preset_cycle(&mut s, &edge) {
-                            MouseOutcome::PresetCycle(ids)
-                        } else {
-                            let acts = collect_discrete_actions(&s, &edge);
-                            if !acts.is_empty() {
-                                MouseOutcome::Actions(acts)
-                            } else {
-                                MouseOutcome::None
-                            }
-                        }
-                    } else if check_overlay_trigger(&s, &edge) {
-                        MouseOutcome::Actions(vec![ManipulationAction::ToggleOverlay])
+                    let (presets, acts) = evaluate_bound_triggers(&mut s, &edge);
+                    if let Some(ids) = presets {
+                        MouseOutcome::PresetCycle(ids)
+                    } else if !acts.is_empty() {
+                        MouseOutcome::Actions(acts)
                     } else {
                         MouseOutcome::None
                     }
@@ -858,19 +1089,11 @@ fn handle_joy_down<O: InputObserver>(
                 control,
                 index,
             };
-            if s.is_input_allowed() {
-                if let Some(ids) = check_preset_cycle(&mut s, &edge) {
-                    JoyOutcome::PresetCycle(ids)
-                } else {
-                    let acts = collect_discrete_actions(&s, &edge);
-                    if !acts.is_empty() {
-                        JoyOutcome::Actions(acts)
-                    } else {
-                        JoyOutcome::None
-                    }
-                }
-            } else if check_overlay_trigger(&s, &edge) {
-                JoyOutcome::Actions(vec![ManipulationAction::ToggleOverlay])
+            let (presets, acts) = evaluate_bound_triggers(&mut s, &edge);
+            if let Some(ids) = presets {
+                JoyOutcome::PresetCycle(ids)
+            } else if !acts.is_empty() {
+                JoyOutcome::Actions(acts)
             } else {
                 JoyOutcome::None
             }
@@ -964,9 +1187,6 @@ fn tick_axis_loop<O: InputObserver>(state: &Arc<Mutex<InputState>>, observer: &O
             s.pending_mouse_dy = 0.0;
             s.pending_wheel_delta = 0.0;
             if s.recording_target.is_none() {
-                s.held_vks.clear();
-                s.held_mouse_buttons.clear();
-                s.held_joy_controls.clear();
                 s.sync_joy_wheel_suppressed();
             }
             if !s.sent_zero_last_tick {
@@ -1110,12 +1330,14 @@ mod tests {
 
     struct TestObserver {
         results: Mutex<Vec<RecordingResult>>,
+        actions: Mutex<Vec<ManipulationAction>>,
     }
 
     impl TestObserver {
         fn new() -> Self {
             Self {
                 results: Mutex::new(Vec::new()),
+                actions: Mutex::new(Vec::new()),
             }
         }
     }
@@ -1126,7 +1348,9 @@ mod tests {
         fn on_native_dcs_view_key(&self, _view: DcsNativeView) {}
         fn on_seat_key_pressed(&self, _seat: u8) {}
         fn on_trigger_preset_cycle(&self, _preset_ids: Vec<String>) {}
-        fn on_trigger_action(&self, _action: ManipulationAction) {}
+        fn on_trigger_action(&self, action: ManipulationAction) {
+            self.actions.lock().unwrap().push(action);
+        }
         fn on_recording_result(&self, result: RecordingResult) {
             self.results.lock().unwrap().push(result);
         }
@@ -1146,6 +1370,8 @@ mod tests {
             settings: default_settings(),
             recording_target: None,
             pending_modifier_tap: None,
+            last_web_recorded_vk: None,
+            last_dispatched_vk: None,
             hook_recording: Some(hook_flag),
             hook_joy_wheel_suppressed: None,
             app_focused: true,
@@ -1316,5 +1542,115 @@ mod tests {
         process_hook_event(&st, &obs, HookEvent::KeyUp(0x43));
         process_hook_event(&st, &obs, HookEvent::MouseWheel(-120));
         assert_eq!(st.lock().unwrap().pending_wheel_delta, -120.0);
+    }
+
+    #[test]
+    fn web_recording_fallback_captures_combos_modifiers_cancel_and_dedups_hook() {
+        let hook_flag = Arc::new(AtomicBool::new(true));
+        let st = make_state(Arc::clone(&hook_flag));
+        let obs = TestObserver::new();
+
+        // Combo via WebView2 DOM events (even without WH_KEYBOARD_LL)
+        st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
+            action: ManipulationAction::ToggleOverlay,
+        });
+        handle_web_recording_key_state(&st, &obs, 0x79, true, true, false, false); // Ctrl+F10
+        assert!(!hook_flag.load(Ordering::Relaxed));
+
+        // Duplicate KeyDown from hook right after WebView2 capture does not double-emit or toggle overlay
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x79));
+        let results = obs.results.lock().unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0].binding,
+            Some(InputBinding::Keyboard {
+                vk_code: 0x79,
+                modifiers: vec![ModifierKey::Ctrl],
+                display: "Ctrl+F10".to_string(),
+            })
+        );
+        drop(results);
+
+        // Standalone modifier tap via WebView2
+        {
+            let mut s = st.lock().unwrap();
+            s.held_vks.clear();
+            s.recording_target = Some(RecordingTarget::Action {
+                action: ManipulationAction::SpeedFast,
+            });
+        }
+        handle_web_recording_key_state(&st, &obs, 0x10, true, false, false, true);
+        handle_web_recording_key_state(&st, &obs, 0x10, false, false, false, false);
+        assert_eq!(
+            obs.results.lock().unwrap()[1].binding,
+            Some(InputBinding::Keyboard {
+                vk_code: 0x10,
+                modifiers: vec![],
+                display: "Shift".to_string(),
+            })
+        );
+
+        // Escape cancels recording
+        st.lock().unwrap().recording_target = Some(RecordingTarget::Action {
+            action: ManipulationAction::MoveForward,
+        });
+        handle_web_recording_key_state(&st, &obs, 0x1b, true, false, false, false);
+        assert!(obs.results.lock().unwrap()[2].cancelled);
+    }
+
+    #[test]
+    fn alt_o_and_bound_hotkeys_work_when_app_window_is_focused_across_axis_ticks() {
+        let hook_flag = Arc::new(AtomicBool::new(false));
+        let st = make_state(hook_flag);
+        let obs = TestObserver::new();
+        {
+            let mut s = st.lock().unwrap();
+            s.app_focused = true;
+            s.status.dcs_focused = false;
+            s.typing_in_input = false;
+            s.keybinds.insert(
+                ManipulationAction::ToggleOverlay,
+                Some(InputBinding::Keyboard {
+                    vk_code: 0x4F, // O
+                    modifiers: vec![ModifierKey::Alt],
+                    display: "Alt+O".to_string(),
+                }),
+            );
+            s.keybinds.insert(
+                ManipulationAction::ResetCamera,
+                Some(InputBinding::Keyboard {
+                    vk_code: 0x52, // R
+                    modifiers: vec![],
+                    display: "R".to_string(),
+                }),
+            );
+        }
+
+        // Holding Alt in the app window must NOT be wiped by tick_axis_loop
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0xA4)); // LAlt
+        tick_axis_loop(&st, &obs);
+        tick_axis_loop(&st, &obs);
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x4F)); // O
+        process_hook_event(&st, &obs, HookEvent::KeyUp(0x4F));
+        process_hook_event(&st, &obs, HookEvent::KeyUp(0xA4));
+
+        // Pressing another bound keybind (ResetCamera = R) in app window triggers too
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x52));
+        process_hook_event(&st, &obs, HookEvent::KeyUp(0x52));
+
+        // Web hotkey fallback also triggers ToggleOverlay once and dedups subsequent hook KeyDown
+        assert!(handle_web_hotkey_state(&st, &obs, 0x4F, false, true, false));
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0xA4));
+        process_hook_event(&st, &obs, HookEvent::KeyDown(0x4F));
+
+        let actions = obs.actions.lock().unwrap();
+        assert_eq!(
+            *actions,
+            vec![
+                ManipulationAction::ToggleOverlay,
+                ManipulationAction::ResetCamera,
+                ManipulationAction::ToggleOverlay,
+            ]
+        );
     }
 }

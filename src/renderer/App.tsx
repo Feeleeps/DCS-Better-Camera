@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { domKeyEventToVk, isModifierVkCode } from './utils/webVkMap';
 import { isTauriRuntime, startTauriWindowDrag } from './api/tauriBridge';
 import { TitleBar } from './components/TitleBar';
+import { UpdateBanner } from './components/UpdateBanner';
 import { CamerasPage } from './pages/CamerasPage';
 import { CompactView } from './pages/CompactView';
 import { FirstTimeSetupFlow } from './pages/FirstTimeSetupFlow';
@@ -32,11 +34,23 @@ export const App: React.FC = () => {
       return false;
     };
 
+    const onWindowHotkey = (e: KeyboardEvent) => {
+      if (useAppStore.getState().recordingTarget !== null) return;
+      if (e.repeat) return;
+      if (isTextElement(e.target) || isTextElement(document.activeElement)) return;
+      const vk = domKeyEventToVk(e);
+      if (vk === 0 || isModifierVkCode(vk)) return;
+      if (e.altKey && vk !== 0x73 && vk !== 0x09) {
+        e.preventDefault();
+      }
+      window.dcsCam.submitWebHotkey?.(vk, e.ctrlKey, e.altKey, e.shiftKey);
+    };
+
     const onFocusIn = (e: FocusEvent) => {
       window.dcsCam.setTypingInInput(isTextElement(e.target));
     };
-    const onFocusOut = () => {
-      window.dcsCam.setTypingInInput(isTextElement(document.activeElement));
+    const onFocusOut = (e: FocusEvent) => {
+      window.dcsCam.setTypingInInput(isTextElement(e.relatedTarget));
     };
 
     const onMouseDown = (e: MouseEvent) => {
@@ -56,6 +70,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('focusin', onFocusIn);
     window.addEventListener('focusout', onFocusOut);
+    window.addEventListener('keydown', onWindowHotkey, true);
     window.addEventListener('mousedown', onMouseDown);
     window.addEventListener('focus', onFocus);
     window.addEventListener('blur', onBlur);
@@ -65,6 +80,7 @@ export const App: React.FC = () => {
       unsubWinFocus?.();
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('focusout', onFocusOut);
+      window.removeEventListener('keydown', onWindowHotkey, true);
       window.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('blur', onBlur);
@@ -73,20 +89,32 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!recordingTarget) return;
-    const suppressKey = (e: KeyboardEvent) => {
+    const onRecKey = (e: KeyboardEvent) => {
       e.preventDefault();
+      e.stopPropagation();
+      if (e.type === 'keypress') return;
+      if (e.type === 'keydown' && e.repeat) return;
+      const vk = domKeyEventToVk(e);
+      if (vk === 0) return;
+      window.dcsCam.submitRecordingWebKey?.(
+        vk,
+        e.type === 'keydown',
+        e.ctrlKey,
+        e.altKey,
+        e.shiftKey
+      );
     };
     const suppressContext = (e: MouseEvent) => {
       e.preventDefault();
     };
-    window.addEventListener('keydown', suppressKey, true);
-    window.addEventListener('keyup', suppressKey, true);
-    window.addEventListener('keypress', suppressKey, true);
+    window.addEventListener('keydown', onRecKey, true);
+    window.addEventListener('keyup', onRecKey, true);
+    window.addEventListener('keypress', onRecKey, true);
     window.addEventListener('contextmenu', suppressContext, true);
     return () => {
-      window.removeEventListener('keydown', suppressKey, true);
-      window.removeEventListener('keyup', suppressKey, true);
-      window.removeEventListener('keypress', suppressKey, true);
+      window.removeEventListener('keydown', onRecKey, true);
+      window.removeEventListener('keyup', onRecKey, true);
+      window.removeEventListener('keypress', onRecKey, true);
       window.removeEventListener('contextmenu', suppressContext, true);
     };
   }, [recordingTarget]);
@@ -112,6 +140,7 @@ export const App: React.FC = () => {
         className={`pointer-events-none fixed inset-0 z-50 transition-all duration-150 ${focusRingClass}`}
       />
       <TitleBar />
+      <UpdateBanner />
       {!settings.onboardingCompleted ? (
         <FirstTimeSetupFlow />
       ) : settings.compactMode ? (

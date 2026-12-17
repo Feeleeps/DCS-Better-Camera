@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, WPARAM,
+};
 use windows_sys::Win32::Media::Multimedia::{
     joyGetDevCapsW, joyGetNumDevs, joyGetPosEx, JOYCAPSW, JOYINFOEX, JOY_RETURNBUTTONS,
     JOY_RETURNCENTERED, JOY_RETURNPOV,
@@ -23,15 +25,16 @@ use windows_sys::Win32::System::Registry::{
     RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetWindowThreadProcessId,
-    PeekMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HHOOK,
+    CallNextHookEx, DispatchMessageW, EnumWindows, GetAncestor, GetForegroundWindow,
+    GetWindowThreadProcessId, IsWindow, IsWindowVisible, PeekMessageW, SetForegroundWindow,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WindowFromPoint, GA_ROOT, HHOOK,
     KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PM_REMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL,
     WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
@@ -127,6 +130,8 @@ struct HookRuntime {
     config: Mutex<WorkerConfig>,
     recording_active: Arc<AtomicBool>,
     joy_wheel_suppressed: Arc<AtomicBool>,
+    telemetry_connected: Arc<AtomicBool>,
+    typing_in_input: Arc<AtomicBool>,
     dcs_focused: AtomicBool,
     held_vks: Mutex<HashSet<u32>>,
     held_mouse: Mutex<HashSet<MouseBindButton>>,
@@ -139,6 +144,7 @@ struct HookRuntime {
 static GLOBAL_RUNTIME: OnceLock<Mutex<Option<Arc<HookRuntime>>>> = OnceLock::new();
 static KB_HOOK_HANDLE: AtomicIsize = AtomicIsize::new(0);
 static MOUSE_HOOK_HANDLE: AtomicIsize = AtomicIsize::new(0);
+static LAST_DCS_HWND: AtomicIsize = AtomicIsize::new(0);
 
 fn runtime_slot() -> &'static Mutex<Option<Arc<HookRuntime>>> {
     GLOBAL_RUNTIME.get_or_init(|| Mutex::new(None))
@@ -161,6 +167,8 @@ impl Win32HookThread {
             config: Mutex::new(initial_config),
             recording_active: Arc::new(AtomicBool::new(false)),
             joy_wheel_suppressed: Arc::new(AtomicBool::new(false)),
+            telemetry_connected: Arc::new(AtomicBool::new(false)),
+            typing_in_input: Arc::new(AtomicBool::new(false)),
             dcs_focused: AtomicBool::new(false),
             held_vks: Mutex::new(HashSet::new()),
             held_mouse: Mutex::new(HashSet::new()),
@@ -210,6 +218,23 @@ impl Win32HookThread {
         Arc::clone(&self.runtime.joy_wheel_suppressed)
     }
 
+    pub fn set_telemetry_connected(&self, connected: bool) {
+        self.runtime
+            .telemetry_connected
+            .store(connected, Ordering::Relaxed);
+    }
+
+    pub fn set_typing_in_input(&self, typing: bool) {
+        self.runtime
+            .typing_in_input
+            .store(typing, Ordering::Relaxed);
+    }
+
+    pub fn force_dcs_unfocused(&self) {
+        self.runtime.dcs_focused.store(false, Ordering::Relaxed);
+        abort_smart_mouse_safely(&self.runtime);
+    }
+
     pub fn stop(&mut self) {
         self.running.store(false, Ordering::Relaxed);
         if let Some(h) = self.join_handle.take() {
@@ -248,6 +273,15 @@ fn mods_match(required: &[ModifierKey], held: &[ModifierKey]) -> bool {
     required.iter().all(|m| held.contains(m))
 }
 
+fn can_suppress_for_dcs(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
+    !rt.recording_active.load(Ordering::Relaxed)
+        && !rt.typing_in_input.load(Ordering::Relaxed)
+        && cfg.suppress_bound_keys
+        && !cfg.native_view_paused
+        && rt.telemetry_connected.load(Ordering::Relaxed)
+        && rt.dcs_focused.load(Ordering::Relaxed)
+}
+
 fn should_suppress_vk(rt: &HookRuntime, vk_code: u32, is_down: bool, is_up: bool) -> bool {
     let nvk = normalize_vk_code(vk_code);
     if is_up {
@@ -258,11 +292,7 @@ fn should_suppress_vk(rt: &HookRuntime, vk_code: u32, is_down: bool, is_up: bool
         }
     }
     let cfg = rt.config.lock().unwrap().clone();
-    if rt.recording_active.load(Ordering::Relaxed)
-        || !cfg.suppress_bound_keys
-        || cfg.native_view_paused
-        || !rt.dcs_focused.load(Ordering::Relaxed)
-    {
+    if !can_suppress_for_dcs(rt, &cfg) {
         return false;
     }
     if is_down {
@@ -296,11 +326,7 @@ fn should_suppress_mouse_button(
         }
     }
     let cfg = rt.config.lock().unwrap().clone();
-    if rt.recording_active.load(Ordering::Relaxed)
-        || !cfg.suppress_bound_keys
-        || cfg.native_view_paused
-        || !rt.dcs_focused.load(Ordering::Relaxed)
-    {
+    if !can_suppress_for_dcs(rt, &cfg) {
         return false;
     }
     if is_down {
@@ -354,12 +380,7 @@ fn is_wheel_zoom_paused(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
 }
 
 fn should_swallow_wheel(rt: &HookRuntime, cfg: &WorkerConfig) -> bool {
-    if rt.recording_active.load(Ordering::Relaxed)
-        || !cfg.suppress_bound_keys
-        || cfg.native_view_paused
-        || !rt.dcs_focused.load(Ordering::Relaxed)
-        || is_wheel_zoom_paused(rt, cfg)
-    {
+    if !can_suppress_for_dcs(rt, cfg) || is_wheel_zoom_paused(rt, cfg) {
         return false;
     }
     cfg.wheel_zoom_enabled
@@ -421,7 +442,29 @@ fn abort_smart_mouse_safely(rt: &HookRuntime) {
     }
 }
 
-fn handle_mouse_button_event(rt: &HookRuntime, btn: MouseBindButton, is_down: bool) -> bool {
+fn is_cursor_over_own_window(pt: POINT) -> bool {
+    unsafe {
+        let hwnd = WindowFromPoint(pt);
+        if hwnd.is_null() {
+            return false;
+        }
+        let root = GetAncestor(hwnd, GA_ROOT);
+        let check_hwnd = if root.is_null() { hwnd } else { root };
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(check_hwnd, &mut pid);
+        pid != 0 && pid == GetCurrentProcessId()
+    }
+}
+
+fn handle_mouse_button_event(
+    rt: &HookRuntime,
+    btn: MouseBindButton,
+    is_down: bool,
+    over_own_window: bool,
+) -> bool {
+    if is_down && over_own_window && !rt.recording_active.load(Ordering::Relaxed) {
+        return false;
+    }
     if is_down {
         rt.held_mouse.lock().unwrap().insert(btn);
         let _ = rt.tx.send(HookEvent::MouseDown(btn));
@@ -528,7 +571,10 @@ unsafe extern "system" fn mouse_hook_proc(
                 *last = Some((data.pt.x, data.pt.y));
             } else if wp == WM_MOUSEWHEEL {
                 let delta = ((data.mouseData >> 16) as u16) as i16;
-                if delta != 0 {
+                if delta != 0
+                    && (!is_cursor_over_own_window(data.pt)
+                        || rt.recording_active.load(Ordering::Relaxed))
+                {
                     let _ = rt.tx.send(HookEvent::MouseWheel(delta));
                     let cfg = rt.config.lock().unwrap().clone();
                     if should_swallow_wheel(&rt, &cfg) {
@@ -536,14 +582,19 @@ unsafe extern "system" fn mouse_hook_proc(
                     }
                 }
             } else if wp == WM_MBUTTONDOWN || wp == WM_MBUTTONUP {
-                if handle_mouse_button_event(&rt, MouseBindButton::Middle, wp == WM_MBUTTONDOWN) {
+                let is_down = wp == WM_MBUTTONDOWN;
+                let over_own = is_down && is_cursor_over_own_window(data.pt);
+                if handle_mouse_button_event(&rt, MouseBindButton::Middle, is_down, over_own) {
                     return 1;
                 }
             } else if wp == WM_RBUTTONDOWN || wp == WM_RBUTTONUP {
-                if handle_mouse_button_event(&rt, MouseBindButton::Right, wp == WM_RBUTTONDOWN) {
+                let is_down = wp == WM_RBUTTONDOWN;
+                let over_own = is_down && is_cursor_over_own_window(data.pt);
+                if handle_mouse_button_event(&rt, MouseBindButton::Right, is_down, over_own) {
                     return 1;
                 }
             } else if wp == WM_XBUTTONDOWN || wp == WM_XBUTTONUP {
+                let is_down = wp == WM_XBUTTONDOWN;
                 let x_btn = (data.mouseData >> 16) & 0xffff;
                 let btn = match x_btn {
                     1 => Some(MouseBindButton::X1),
@@ -551,7 +602,8 @@ unsafe extern "system" fn mouse_hook_proc(
                     _ => None,
                 };
                 if let Some(b) = btn {
-                    if handle_mouse_button_event(&rt, b, wp == WM_XBUTTONDOWN) {
+                    let over_own = is_down && is_cursor_over_own_window(data.pt);
+                    if handle_mouse_button_event(&rt, b, is_down, over_own) {
                         return 1;
                     }
                 }
@@ -571,12 +623,11 @@ fn decode_utf16_z(slice: &[u16]) -> String {
     String::from_utf16_lossy(&slice[..end])
 }
 
-fn check_foreground_dcs() -> bool {
+fn is_hwnd_dcs(hwnd: HWND) -> bool {
+    if hwnd.is_null() {
+        return false;
+    }
     unsafe {
-        let hwnd: HWND = GetForegroundWindow();
-        if hwnd.is_null() {
-            return false;
-        }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, &mut pid);
         if pid == 0 {
@@ -598,6 +649,55 @@ fn check_foreground_dcs() -> bool {
             .file_name()
             .and_then(|n| n.to_str())
             .is_some_and(|n| n.eq_ignore_ascii_case("dcs.exe"))
+    }
+}
+
+fn check_foreground_dcs() -> bool {
+    unsafe {
+        let hwnd: HWND = GetForegroundWindow();
+        if is_hwnd_dcs(hwnd) {
+            LAST_DCS_HWND.store(hwnd as isize, Ordering::Relaxed);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+unsafe extern "system" fn enum_dcs_wnd_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    if IsWindowVisible(hwnd) != 0 && is_hwnd_dcs(hwnd) {
+        let out = &mut *(lparam as *mut isize);
+        *out = hwnd as isize;
+        return 0;
+    }
+    1
+}
+
+pub fn focus_dcs_window() -> bool {
+    unsafe {
+        let cached = LAST_DCS_HWND.load(Ordering::Relaxed) as HWND;
+        let target = if !cached.is_null()
+            && IsWindow(cached) != 0
+            && IsWindowVisible(cached) != 0
+            && is_hwnd_dcs(cached)
+        {
+            cached
+        } else {
+            let mut found: isize = 0;
+            EnumWindows(
+                Some(enum_dcs_wnd_proc),
+                &mut found as *mut isize as LPARAM,
+            );
+            if found != 0 {
+                LAST_DCS_HWND.store(found, Ordering::Relaxed);
+            }
+            found as HWND
+        };
+        if !target.is_null() {
+            SetForegroundWindow(target) != 0
+        } else {
+            false
+        }
     }
 }
 
@@ -922,5 +1022,44 @@ mod tests {
         }
         th.stop();
         assert_eq!(got_status, Some((true, None)));
+    }
+
+    #[test]
+    fn does_not_suppress_bound_keys_when_disconnected_or_typing() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let cfg = WorkerConfig {
+            suppressed_keys: vec![SuppressedKeyCombo {
+                vk_code: 0x51, // Q
+                modifiers: vec![],
+            }],
+            ..WorkerConfig::default()
+        };
+        let rt = HookRuntime {
+            tx,
+            config: Mutex::new(cfg),
+            recording_active: Arc::new(AtomicBool::new(false)),
+            joy_wheel_suppressed: Arc::new(AtomicBool::new(false)),
+            telemetry_connected: Arc::new(AtomicBool::new(false)),
+            typing_in_input: Arc::new(AtomicBool::new(false)),
+            dcs_focused: AtomicBool::new(true),
+            held_vks: Mutex::new(HashSet::new()),
+            held_mouse: Mutex::new(HashSet::new()),
+            suppressed_held_vks: Mutex::new(HashSet::new()),
+            suppressed_held_mouse: Mutex::new(HashSet::new()),
+            smart_mouse_gate: Mutex::new(SmartMouseSwitchGate::default()),
+            last_mouse_pt: Mutex::new(None),
+        };
+
+        // DCS focused in menu/controls (telemetry_connected = false) -> must NOT suppress
+        assert!(!should_suppress_vk(&rt, 0x51, true, false));
+
+        // Active flight + DCS focused -> suppresses Q
+        rt.telemetry_connected.store(true, Ordering::Relaxed);
+        assert!(should_suppress_vk(&rt, 0x51, true, false));
+        assert!(should_suppress_vk(&rt, 0x51, false, true));
+
+        // Typing in Better Camera input -> must NOT suppress
+        rt.typing_in_input.store(true, Ordering::Relaxed);
+        assert!(!should_suppress_vk(&rt, 0x51, true, false));
     }
 }

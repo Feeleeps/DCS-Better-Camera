@@ -410,6 +410,15 @@ impl RuntimeState {
         settings.startup_mode != dcs_cam_core::types::StartupMode::Tray
     }
 
+    pub fn sync_taskbar_style(&self, win: &tauri::WebviewWindow, settings: &AppSettings) {
+        let show_in_taskbar =
+            !self.shown_over_dcs.load(Ordering::Relaxed) && self.should_show_in_taskbar(settings);
+        let _ = win.set_skip_taskbar(!show_in_taskbar);
+        if let Some(hwnd) = Self::hwnd_of(win) {
+            overlay_win32::set_tool_window(hwnd, !show_in_taskbar);
+        }
+    }
+
     pub fn apply_window_layout(
         &self,
         app: &AppHandle,
@@ -420,7 +429,7 @@ impl RuntimeState {
             return;
         };
         let now_showing_compact = updated.onboarding_completed && updated.compact_mode;
-        let _ = win.set_skip_taskbar(!self.should_show_in_taskbar(updated));
+        self.sync_taskbar_style(&win, updated);
         let _ = win.set_always_on_top(updated.always_on_top);
 
         if now_showing_compact != was_showing_compact {
@@ -533,7 +542,7 @@ impl RuntimeState {
         let target_opacity = if should_show { 1.0 } else { 0.0 };
 
         if should_show {
-            let _ = win.set_skip_taskbar(!self.should_show_in_taskbar(&settings));
+            self.sync_taskbar_style(&win, &settings);
             overlay_win32::restore_if_minimized(hwnd);
             if !currently_visible {
                 *self.current_opacity.lock().unwrap() = 0.0;
@@ -549,12 +558,12 @@ impl RuntimeState {
             let dcs_focused = self.get_input_status().dcs_focused;
             let keep_top = settings.always_on_top
                 || dcs_focused
-                || (focus_window && self.shown_over_dcs.load(Ordering::Relaxed));
+                || self.shown_over_dcs.load(Ordering::Relaxed);
             overlay_win32::set_topmost(hwnd, keep_top);
         } else {
             self.shown_over_dcs.store(false, Ordering::Relaxed);
-            if !settings.always_on_top {
-                overlay_win32::set_topmost(hwnd, false);
+            if overlay_win32::is_focused(hwnd) {
+                overlay_win32::focus_dcs_window();
             }
         }
 
@@ -582,6 +591,12 @@ impl RuntimeState {
                     *st_clone.current_opacity.lock().unwrap() = target_opacity;
                     overlay_win32::set_opacity(hwnd, target_opacity);
                     if !should_show {
+                        if !settings.always_on_top {
+                            overlay_win32::set_topmost(hwnd, false);
+                        }
+                        if overlay_win32::is_focused(hwnd) {
+                            overlay_win32::focus_dcs_window();
+                        }
                         overlay_win32::hide_window(hwnd);
                         st_clone.broadcast_state(&app_clone);
                     }
@@ -606,8 +621,11 @@ impl RuntimeState {
             });
         let should_show = force.unwrap_or(!currently_visible);
         if should_show {
-            self.shown_over_dcs
-                .store(self.get_input_status().dcs_focused, Ordering::Relaxed);
+            let status = self.get_input_status();
+            let over_dcs = status.dcs_focused
+                || status.dcs_running
+                    && self.store.lock().unwrap().get_settings().compact_mode;
+            self.shown_over_dcs.store(over_dcs, Ordering::Relaxed);
         } else {
             self.shown_over_dcs.store(false, Ordering::Relaxed);
         }
@@ -722,8 +740,11 @@ impl UdpObserver for TauriBridgeObserver {
             }
         }
 
-        if telemetry.connected {
-            if let Some(im) = self.state.input_manager.lock().unwrap().as_ref() {
+        if let Some(im) = self.state.input_manager.lock().unwrap().as_ref() {
+            if telemetry.connected != prev_conn {
+                im.set_telemetry_connected(telemetry.connected);
+            }
+            if telemetry.connected {
                 im.set_native_view_paused(
                     !telemetry.override_active && telemetry.native_view.is_some(),
                 );

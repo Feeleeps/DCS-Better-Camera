@@ -1,6 +1,6 @@
 {
   "name": "dcs-better-camera",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Custom camera manager for DCS World",
   "scripts": {
     "dev:renderer": "vite",

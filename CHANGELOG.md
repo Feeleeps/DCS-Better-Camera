@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.2
+
+### Fixes & Improvements
+- **Reliable Keyboard Keybind Pickup & Window Hotkeys:** Added WebView2 keyboard capture & hotkey fallback so binding keyboard keys and pressing hotkeys (`Alt+O`, presets, camera controls) while focused in Better Camera works reliably without dropping held modifiers.
+- **Seamless In-Sim Overlay & Temp Static Camera Keybind:** Kept the in-sim `Alt+O` overlay marked as a tool window and returned focus directly to DCS on close so the Windows taskbar no longer pops up, allowed scrolling/clicking inside the unfocused Compact Menu without zooming or panning the DCS camera, expanded **View switching and window** by default, and surfaced **Temp Static Camera** in **Keybinds → View hotkeys**.
+- **Search Keybinds & DCS Menu Typing:** Stopped intercepting bound Better Camera keys in DCS when not actively in a flight (Main Menu, Settings → Controls → Search, Mission Editor, or Singleplayer Pause/Controls), cleared DCS focus immediately when clicking into Better Camera, respected text inputs everywhere, and added a **Search keybinds** bar to the Keybinds tab.
+- **Smooth External Camera Tracking:** Added velocity-feedforward tracking in `DCSBetterCamera.lua` for attached external views (`Rigid`, `Horizon`, `Orbit`) and debounced pause detection to eliminate forward aircraft judder.
+- **Natural Pilot Cockpit Motion Effects:** Lowered shake/rumble frequencies out of frame-rate aliasing ranges, added 50 ms motion smoothing, and prevented ground rumble from triggering mid-air when AGL telemetry is unavailable.
+- **Prominent Auto-Update Alerts:** Added a full-width top update banner (with progress bar and one-click **Update now** / **Restart to update**), brighter title-bar update badge, Settings tab indicator dot, and faster startup update checks.
+
 ## v1.0.1
 
 ### Fixes & Improvements

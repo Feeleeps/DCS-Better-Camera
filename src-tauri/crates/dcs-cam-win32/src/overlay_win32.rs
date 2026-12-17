@@ -2,8 +2,9 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-    HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
-    SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WS_EX_LAYERED,
+    HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW,
 };
 
 #[inline]
@@ -93,6 +94,37 @@ pub fn is_focused(hwnd_raw: isize) -> bool {
         return false;
     }
     unsafe { GetForegroundWindow() == hwnd }
+}
+
+pub fn set_tool_window(hwnd_raw: isize, enabled: bool) {
+    let hwnd = to_hwnd(hwnd_raw);
+    if hwnd.is_null() {
+        return;
+    }
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next = if enabled {
+            (ex | (WS_EX_TOOLWINDOW as isize)) & !(WS_EX_APPWINDOW as isize)
+        } else {
+            ex & !(WS_EX_TOOLWINDOW as isize)
+        };
+        if next != ex {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+}
+
+pub fn focus_dcs_window() -> bool {
+    crate::win32_hook_thread::focus_dcs_window()
 }
 
 pub fn set_topmost(hwnd_raw: isize, topmost: bool) {

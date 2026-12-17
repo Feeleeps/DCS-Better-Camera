@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   RotateCcw,
+  Search,
 } from 'lucide-react';
 import { ACTION_METADATA, ActionMeta } from '../../shared/defaults';
 import { findBindingConflicts } from '../../shared/inputMatcher';
@@ -25,6 +26,7 @@ export const KeybindsPage: React.FC = () => {
     profiles,
     activeAircraftId,
     keybinds,
+    inputStatus,
     dcsClashes,
     setKeybind,
     resetDefaultKeybinds,
@@ -32,11 +34,12 @@ export const KeybindsPage: React.FC = () => {
   } = useAppStore();
 
   const [subTab, setSubTab] = useState<KeybindsSubTab>('controls');
+  const [search, setSearch] = useState('');
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({
     translation: true,
     orientation: true,
     modifiers: true,
-    system: false,
+    system: true,
   });
 
   const presets = useMemo(
@@ -78,30 +81,57 @@ export const KeybindsPage: React.FC = () => {
     'system',
   ];
 
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const filteredPresets = useMemo(() => {
+    if (!normalizedSearch) return presets;
+    return presets.filter(
+      (p) =>
+        p.name.toLowerCase().includes(normalizedSearch) ||
+        (p.binding?.display.toLowerCase().includes(normalizedSearch) ?? false)
+    );
+  }, [presets, normalizedSearch]);
+
   return (
     <div className="flex-1 overflow-y-auto p-6 bg-[#141415]">
       <div className="max-w-3xl mx-auto space-y-4">
         {/* Submenu Navigation */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1 bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-lg p-1">
-            {(
-              [
-                { id: 'controls', label: 'Camera controls' },
-                { id: 'views', label: 'View hotkeys' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setSubTab(t.id)}
-                className={`px-3 py-1.5 rounded-[6px] text-xs font-medium transition-colors duration-150 cursor-pointer ${
-                  subTab === t.id
-                    ? 'bg-[#232325] text-[#EDEDED]'
-                    : 'text-[#85858B] hover:text-[#EDEDED]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-lg p-1">
+              {(
+                [
+                  { id: 'controls', label: 'Camera controls' },
+                  { id: 'views', label: 'View hotkeys' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setSubTab(t.id)}
+                  className={`px-3 py-1.5 rounded-[6px] text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                    subTab === t.id
+                      ? 'bg-[#232325] text-[#EDEDED]'
+                      : 'text-[#85858B] hover:text-[#EDEDED]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative">
+              <Search
+                className="w-3.5 h-3.5 text-[#85858B] absolute left-3 top-1/2 -translate-y-1/2"
+                strokeWidth={1.5}
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search keybinds"
+                className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#85858B] focus:outline-none focus:border-[#EDEDED]/[0.24] w-44"
+              />
+            </div>
           </div>
 
           {subTab === 'controls' && (
@@ -116,6 +146,15 @@ export const KeybindsPage: React.FC = () => {
         </div>
 
         <DcsClashBanner clashes={dcsClashes} />
+
+        {!inputStatus.hooksActive && inputStatus.error && (
+          <div className="bg-[#E5484D]/10 border border-[#E5484D]/30 rounded-xl p-3 flex items-center gap-2 text-xs text-[#FCA5A5]">
+            <AlertTriangle className="w-4 h-4 text-[#E5484D] shrink-0" strokeWidth={1.5} />
+            <span>
+              Global keyboard/mouse hooks are inactive ({inputStatus.error}). Hotkeys inside DCS may require running DCS Better Camera as Administrator if DCS runs elevated.
+            </span>
+          </div>
+        )}
 
         {conflicts.length > 0 && (
           <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3 flex items-center gap-2 text-xs text-amber-200">
@@ -133,8 +172,18 @@ export const KeybindsPage: React.FC = () => {
         {subTab === 'controls' && (
           <div className="space-y-3">
             {categories.map((cat) => {
-              const items = ACTION_METADATA.filter((m) => m.category === cat);
-              const isOpen = openCategories[cat];
+              const items = ACTION_METADATA.filter((m) => {
+                if (m.category !== cat) return false;
+                if (!normalizedSearch) return true;
+                const bindDisplay = keybinds[m.action]?.display.toLowerCase() ?? '';
+                return (
+                  m.label.toLowerCase().includes(normalizedSearch) ||
+                  m.description.toLowerCase().includes(normalizedSearch) ||
+                  bindDisplay.includes(normalizedSearch)
+                );
+              });
+              if (normalizedSearch && items.length === 0) return null;
+              const isOpen = normalizedSearch ? true : openCategories[cat];
               return (
                 <div
                   key={cat}
@@ -189,7 +238,29 @@ export const KeybindsPage: React.FC = () => {
         {/* Submenu 2: View Preset Hotkeys */}
         {subTab === 'views' && (
           <div className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl overflow-hidden divide-y divide-[#EDEDED]/[0.06]">
-            {presets.map((preset) => (
+            {(!normalizedSearch ||
+              'temp static camera'.includes(normalizedSearch) ||
+              (keybinds.dropStaticCam?.display.toLowerCase().includes(normalizedSearch) ?? false)) && (
+              <div className="px-4 py-2 flex items-center justify-between gap-4 hover:bg-[#232325]/40 transition-colors duration-150">
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span className="text-xs font-medium text-[#EDEDED]">
+                    Temp Static Camera
+                  </span>
+                  <span className="text-[11px] text-[#85858B]">
+                    Session action
+                  </span>
+                </div>
+                <KeybindCaptureButton
+                  binding={keybinds.dropStaticCam}
+                  target={{ kind: 'action', action: 'dropStaticCam' }}
+                  conflictLabel={conflictMap.get('dropStaticCam')}
+                  dcsClashLabel={dcsClashMap.get('dropStaticCam')}
+                  onClear={() => setKeybind('dropStaticCam', null)}
+                />
+              </div>
+            )}
+            {filteredPresets.map((preset) => (
               <div
                 key={preset.id}
                 className="px-4 py-2 flex items-center justify-between gap-4 hover:bg-[#232325]/40 transition-colors duration-150"

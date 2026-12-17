@@ -513,6 +513,45 @@ pub fn input_cancel_recording(app: AppHandle, state: State<'_, Arc<RuntimeState>
 }
 
 #[tauri::command]
+pub fn input_recording_web_key(
+    app: AppHandle,
+    state: State<'_, Arc<RuntimeState>>,
+    vk_code: u32,
+    is_down: bool,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) {
+    let obs = TauriBridgeObserver {
+        app,
+        state: Arc::clone(&state),
+    };
+    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+        im.handle_web_recording_key(vk_code, is_down, ctrl, alt, shift, &obs);
+    }
+}
+
+#[tauri::command]
+pub fn input_web_hotkey(
+    app: AppHandle,
+    state: State<'_, Arc<RuntimeState>>,
+    vk_code: u32,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) -> bool {
+    let obs = TauriBridgeObserver {
+        app,
+        state: Arc::clone(&state),
+    };
+    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+        im.handle_web_hotkey(vk_code, ctrl, alt, shift, &obs)
+    } else {
+        false
+    }
+}
+
+#[tauri::command]
 pub fn settings_update(
     app: AppHandle,
     state: State<'_, Arc<RuntimeState>>,

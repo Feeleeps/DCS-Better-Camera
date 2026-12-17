@@ -443,6 +443,7 @@ local state = {
     lastWallTime = 0,
     lastTelemetryTime = 0,
     lastModelTime = -1,
+    lastModelAdvanceWall = 0,
     paused = false,
     f1ReadyTime = 0,
     f11ReadyTime = 0,
@@ -451,6 +452,15 @@ local state = {
     extZoomDir = 0,
     extNeedsReset = false,
     extResetWaitUntil = 0,
+    extTrack = {
+        initialized = false,
+        aircraftName = nil,
+        pos = { x = 0, y = 0, z = 0 },
+        vel = { x = 0, y = 0, z = 0 },
+        lastRawPos = { x = 0, y = 0, z = 0 },
+        smoothDt = 0.016,
+        lastUpdatedWall = 0
+    },
     autoHideExternalInfoBar = true,
     extInfoBarHiddenOnce = false,
     extInfoBarPulsesLeft = 0,
@@ -498,6 +508,7 @@ local state = {
         enginePhase = 0,
         aeroPhase = 0,
         smooth = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 },
+        shakeSmooth = { x = 0, y = 0, pitch = 0, roll = 0 },
         out = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 }
     },
     viewLimits = {
@@ -690,6 +701,7 @@ local function switchDcsView(mode, now)
     if mode == "internal" then
         stopExternalZoom()
         state.extNeedsReset = false
+        state.extTrack.initialized = false
         if cmdIds.iCommandViewPitCameraMoveStop then
             pcall(LoSetCommand, cmdIds.iCommandViewPitCameraMoveStop)
         end
@@ -755,6 +767,97 @@ local function applyInternalCockpitCommands(pose, now)
     end
 end
 
+local function getTrackedExternalSelfData(selfData, now, dt)
+    local raw = selfData and selfData.Position
+    if not raw then
+        return selfData
+    end
+    local tr = state.extTrack
+    local acName = selfData.Name or "Unknown"
+    local clampedDt = clamp(dt or 0.016, 0.001, 0.05)
+
+    local okVel, vecVel = false, nil
+    if LoGetVectorVelocity then
+        okVel, vecVel = pcall(LoGetVectorVelocity)
+    end
+    local vx, vy, vz = 0, 0, 0
+    if okVel and type(vecVel) == "table" and isFinite(vecVel.x) and isFinite(vecVel.y) and isFinite(vecVel.z) then
+        vx, vy, vz = vecVel.x, vecVel.y, vecVel.z
+    elseif tr.initialized then
+        vx = (raw.x - tr.lastRawPos.x) / clampedDt
+        vy = (raw.y - tr.lastRawPos.y) / clampedDt
+        vz = (raw.z - tr.lastRawPos.z) / clampedDt
+    end
+
+    local dxGap = raw.x - tr.pos.x
+    local dyGap = raw.y - tr.pos.y
+    local dzGap = raw.z - tr.pos.z
+    local distFromTrack = math.sqrt(dxGap * dxGap + dyGap * dyGap + dzGap * dzGap)
+
+    if not tr.initialized
+        or tr.aircraftName ~= acName
+        or (now - (tr.lastUpdatedWall or 0)) > 0.15
+        or distFromTrack > 50.0
+    then
+        tr.initialized = true
+        tr.aircraftName = acName
+        tr.pos.x, tr.pos.y, tr.pos.z = raw.x, raw.y, raw.z
+        tr.vel.x, tr.vel.y, tr.vel.z = vx, vy, vz
+        tr.lastRawPos.x, tr.lastRawPos.y, tr.lastRawPos.z = raw.x, raw.y, raw.z
+        tr.smoothDt = clampedDt
+        tr.lastUpdatedWall = now
+        return selfData
+    end
+
+    tr.lastRawPos.x, tr.lastRawPos.y, tr.lastRawPos.z = raw.x, raw.y, raw.z
+    tr.lastUpdatedWall = now
+
+    if state.paused then
+        tr.pos.x, tr.pos.y, tr.pos.z = raw.x, raw.y, raw.z
+        tr.vel.x, tr.vel.y, tr.vel.z = 0, 0, 0
+        return selfData
+    end
+
+    tr.smoothDt = tr.smoothDt + (clampedDt - tr.smoothDt) * clamp(clampedDt / 0.15, 0.02, 0.3)
+
+    local vAlpha = 1 - math.exp(-clampedDt / 0.02)
+    tr.vel.x = tr.vel.x + (vx - tr.vel.x) * vAlpha
+    tr.vel.y = tr.vel.y + (vy - tr.vel.y) * vAlpha
+    tr.vel.z = tr.vel.z + (vz - tr.vel.z) * vAlpha
+
+    -- Dead-reckon along world velocity across variable render/sim steps,
+    -- leading by one smoothed frame step so F11 camera matches the rendered aircraft.
+    local predX = tr.pos.x + tr.vel.x * clampedDt
+    local predY = tr.pos.y + tr.vel.y * clampedDt
+    local predZ = tr.pos.z + tr.vel.z * clampedDt
+
+    local targX = raw.x + tr.vel.x * tr.smoothDt
+    local targY = raw.y + tr.vel.y * tr.smoothDt
+    local targZ = raw.z + tr.vel.z * tr.smoothDt
+
+    local errX = targX - predX
+    local errY = targY - predY
+    local errZ = targZ - predZ
+    local errDist = math.sqrt(errX * errX + errY * errY + errZ * errZ)
+
+    if errDist > 40.0 then
+        tr.pos.x, tr.pos.y, tr.pos.z = targX, targY, targZ
+    else
+        local corrAlpha = 1 - math.exp(-clampedDt / 0.045)
+        tr.pos.x = predX + errX * corrAlpha
+        tr.pos.y = predY + errY * corrAlpha
+        tr.pos.z = predZ + errZ * corrAlpha
+    end
+
+    return {
+        Position = tr.pos,
+        Heading = selfData.Heading,
+        Pitch = selfData.Pitch,
+        Bank = selfData.Bank,
+        Name = selfData.Name
+    }
+end
+
 local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
     if now < state.f11ReadyTime then
         return
@@ -768,7 +871,8 @@ local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
         return
     end
 
-    local worldPos = localToWorldPose(selfData, pose, "external", attachMode)
+    local trackedAc = (attachMode == "free") and selfData or getTrackedExternalSelfData(selfData, now, dt)
+    local worldPos = localToWorldPose(trackedAc, pose, "external", attachMode)
     if not (isFinite(worldPos.p.x) and isFinite(worldPos.p.y) and isFinite(worldPos.p.z)) then
         return
     end
@@ -974,6 +1078,7 @@ local function handleMessage(msg, now)
             f12 = cmdIds.iCommandViewStatic or 150,
         }
         stopExternalZoom()
+        state.extTrack.initialized = false
         state.transition = nil
         state.vel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
         state.targetVel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
@@ -1124,6 +1229,7 @@ local function resetFxMotionState()
     fx.pitchRateDeg = 0
     fx.bankRateDeg = 0
     fx.smooth = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 }
+    fx.shakeSmooth = { x = 0, y = 0, pitch = 0, roll = 0 }
     fx.out = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 }
 end
 
@@ -1218,17 +1324,18 @@ local function stepCockpitEffects(dt, now)
         fx.wasAirborne = true
     end
 
-    local nearGround = (agl == nil and gearDown) or (agl ~= nil and agl < 10.0)
+    local nearGround = (agl ~= nil and agl < 6.0)
+        or (agl == nil and gearDown and math.abs(vertSpeed) < 3.0)
     local gJump = normG - fx.prevNormalG
-    local sinkArrest = (fx.prevVertSpeed < -0.55 and vertSpeed > -0.35)
-    if fx.wasAirborne and nearGround and horizSpeed > 12.0 and (now - fx.lastTouchdownAt > 0.9) then
-        if gJump > 0.30 or (sinkArrest and gJump > 0.12) then
+    local sinkArrest = (fx.prevVertSpeed < -0.65 and vertSpeed > -0.35)
+    if fx.wasAirborne and nearGround and horizSpeed > 15.0 and (now - fx.lastTouchdownAt > 1.0) then
+        if gJump > 0.35 or (sinkArrest and gJump > 0.16) then
             local impact = clamp(
-                math.max(0, normG - 1.0) * 0.65 + math.max(0, -fx.prevVertSpeed) * 0.16,
-                0.28,
-                1.55
+                math.max(0, normG - 1.0) * 0.50 + math.max(0, -fx.prevVertSpeed) * 0.12,
+                0.24,
+                1.25
             )
-            fx.tdAmp = impact * (e.touchdownShake or 0.70)
+            fx.tdAmp = impact * (e.touchdownShake or 0.65)
             fx.tdPhase = 0
             fx.wasAirborne = false
             fx.lastTouchdownAt = now
@@ -1248,7 +1355,7 @@ local function stepCockpitEffects(dt, now)
     local pitchRateNorm = clamp(fx.pitchRateDeg / 18.0, -1.0, 1.0)
     local targetLookYaw = clamp((bankNorm * 6.5 + yawRateNorm * 3.5) * lookScale, -14.0, 14.0)
     local targetLookPitch = clamp(
-        (clamp(math.abs(bankDeg) / 55.0, 0, 1) * 2.2 + pitchRateNorm * 2.8) * lookScale,
+        (clamp(math.abs(bankDeg) / 55.0, 0, 1) * 2.2 + pitchRateNorm * 2.6) * lookScale,
         -5.0,
         6.0
     )
@@ -1258,11 +1365,11 @@ local function stepCockpitEffects(dt, now)
     local gScale = e.gForceMovement or 0.55
     local dNormG = clamp(normG - 1.0, -3.0, 6.0)
     local targetGX = clamp(-longG * 0.022 * gScale, -0.030, 0.030)
-    local targetGY = clamp(-dNormG * 0.0085 * gScale, -0.045, 0.030)
+    local targetGY = clamp(-dNormG * 0.0075 * gScale, -0.040, 0.026)
     local targetGZ = clamp(-latG * 0.028 * gScale, -0.035, 0.035)
-    local targetGPitch = clamp(-dNormG * 0.35 * gScale, -2.5, 2.0)
+    local targetGPitch = clamp(-dNormG * 0.30 * gScale, -2.2, 1.8)
 
-    local smoothAlpha = 1 - math.exp(-dt / 0.22)
+    local smoothAlpha = 1 - math.exp(-dt / 0.26)
     fx.smooth.x = fx.smooth.x + (targetGX - fx.smooth.x) * smoothAlpha
     fx.smooth.y = fx.smooth.y + (targetGY - fx.smooth.y) * smoothAlpha
     fx.smooth.z = fx.smooth.z + (targetGZ - fx.smooth.z) * smoothAlpha
@@ -1270,60 +1377,61 @@ local function stepCockpitEffects(dt, now)
     fx.smooth.pitch = fx.smooth.pitch + ((targetLookPitch + targetGPitch) - fx.smooth.pitch) * smoothAlpha
     fx.smooth.roll = fx.smooth.roll + (targetLookRoll - fx.smooth.roll) * smoothAlpha
 
-    -- 3. Touchdown Damped Spring Impulse
+    -- 3. Touchdown Damped Suspension Impulse
     local tdY, tdPitch, tdRoll = 0, 0, 0
     if fx.tdAmp > 0.002 then
         fx.tdPhase = fx.tdPhase + dt
         local env = fx.tdAmp
-        local osc = math.sin(fx.tdPhase * 2.0 * math.pi * 11.5)
-        tdY = (-0.026 + 0.014 * osc) * env
-        tdPitch = (-1.65 + 0.95 * osc) * env
-        tdRoll = (0.75 * math.cos(fx.tdPhase * 2.0 * math.pi * 8.3)) * env
-        fx.tdAmp = fx.tdAmp * math.exp(-dt * 5.8)
+        local osc = math.sin(fx.tdPhase * 2.0 * math.pi * 4.8)
+        tdY = (-0.016 + 0.006 * osc) * env
+        tdPitch = (-1.10 + 0.45 * osc) * env
+        tdRoll = (0.45 * math.cos(fx.tdPhase * 2.0 * math.pi * 3.6)) * env
+        fx.tdAmp = fx.tdAmp * math.exp(-dt * 5.2)
     else
         fx.tdAmp = 0
     end
 
-    -- 4. Ground Roll / Runway Rumble
+    -- 4. Ground Roll / Runway Suspension Sway (low-frequency organic motion, no harsh vertical aliasing)
     local rollY, rollPitch, rollRoll = 0, 0, 0
-    local onGround = ((agl ~= nil and agl < 3.5) or (gearDown and math.abs(vertSpeed) < 1.5 and (agl == nil or agl < 6.0)))
-        and math.abs(vertSpeed) < 2.5
-    if onGround and horizSpeed > 2.5 and (e.groundRollRumble or 0) > 0 then
+    local onGround = ((agl ~= nil and agl < 2.8) or (agl == nil and gearDown and math.abs(vertSpeed) < 0.45 and math.abs(normG - 1.0) < 0.25))
+        and math.abs(vertSpeed) < 2.0
+    if onGround and horizSpeed > 4.0 and (e.groundRollRumble or 0) > 0 then
         fx.rollPhase = fx.rollPhase + dt
-        local sf = clamp((horizSpeed - 2.5) / 55.0, 0, 1) * (e.groundRollRumble or 0.50)
+        local normSpd = clamp((horizSpeed - 4.0) / 65.0, 0, 1)
+        local sf = (normSpd ^ 1.35) * (e.groundRollRumble or 0.50)
         local p = fx.rollPhase
-        local w1 = math.sin(p * 2.0 * math.pi * 8.7)
-        local w2 = math.sin(p * 2.0 * math.pi * 14.3 + 1.1)
-        local w3 = math.sin(p * 2.0 * math.pi * 19.7 + 2.4)
-        rollY = (0.0028 * w1 + 0.0017 * w2) * sf
-        rollPitch = (0.18 * w1 + 0.10 * w3) * sf
-        rollRoll = (0.14 * w2 + 0.08 * w3) * sf
+        local w1 = math.sin(p * 2.0 * math.pi * 2.1)
+        local w2 = math.sin(p * 2.0 * math.pi * 3.4 + 1.1)
+        local w3 = math.sin(p * 2.0 * math.pi * 4.9 + 2.4)
+        rollY = (0.0007 * w1 + 0.0004 * w2) * sf
+        rollPitch = (0.06 * w1 + 0.03 * w3) * sf
+        rollRoll = (0.07 * w2 + 0.04 * w3) * sf
     end
 
-    -- 5. Airframe Buffet: High-G + High-AoA Stall (rad->deg) + Transonic Mach 0.95-1.03 + DCS shake
+    -- 5. Airframe Buffet: High-G + High-AoA Stall + Transonic Mach + DCS shake
     local bufY, bufPitch, bufRoll = 0, 0, 0
     local aoaRad = safeCallNum(LoGetAngleOfAttack) or 0
     local aoaDeg = math.abs(aoaRad * RAD2DEG)
     local aoaExcess = (not onGround and horizSpeed > 25.0) and clamp((aoaDeg - 14.0) / 14.0, 0, 1) or 0
     local mach = safeCallNum(LoGetMachNumber) or 0
     local transonic = (not onGround and mach > 0.94 and mach < 1.04)
-        and (math.max(0, 1.0 - math.abs(mach - 0.99) / 0.045) * 0.55)
+        and (math.max(0, 1.0 - math.abs(mach - 0.99) / 0.045) * 0.50)
         or 0
-    local excessG = (not onGround) and clamp((math.abs(normG - 1.0) - 2.2) / 4.0, 0, 1) or 0
-    local dcsShake = clamp((safeCallNum(LoGetShakeAmplitude) or 0) * 0.35, 0, 0.5)
-    local buffetLevel = clamp(math.max(excessG, aoaExcess, transonic, dcsShake), 0, 1.2)
+    local excessG = (not onGround) and clamp((math.abs(normG - 1.0) - 2.4) / 4.0, 0, 1) or 0
+    local dcsShake = clamp((safeCallNum(LoGetShakeAmplitude) or 0) * 0.30, 0, 0.45)
+    local buffetLevel = clamp(math.max(excessG, aoaExcess, transonic, dcsShake), 0, 1.1)
     if buffetLevel > 0.01 and (e.airframeBuffet or 0) > 0 then
         fx.buffetPhase = fx.buffetPhase + dt
         local bf = buffetLevel * (e.airframeBuffet or 0.45)
         local bp = fx.buffetPhase
-        local b1 = math.sin(bp * 2.0 * math.pi * 16.5)
-        local b2 = math.sin(bp * 2.0 * math.pi * 22.1 + 0.8)
-        bufY = (0.0020 * b1 + 0.0012 * b2) * bf
-        bufPitch = (0.15 * b1 + 0.09 * b2) * bf
-        bufRoll = (0.14 * b2) * bf
+        local b1 = math.sin(bp * 2.0 * math.pi * 4.3)
+        local b2 = math.sin(bp * 2.0 * math.pi * 6.7 + 0.8)
+        bufY = (0.0007 * b1 + 0.0004 * b2) * bf
+        bufPitch = (0.07 * b1 + 0.04 * b2) * bf
+        bufRoll = (0.09 * b2) * bf
     end
 
-    -- 6. Engine / Afterburner / Prop Micro-Vibration
+    -- 6. Engine / Afterburner Vibration (very subtle in cruise, gentle rumble in afterburner)
     local engY, engPitch, engRoll = 0, 0, 0
     if (e.engineVibration or 0) > 0 then
         local eng = safeCallTbl(LoGetEngineInfo)
@@ -1335,17 +1443,17 @@ local function stepCockpitEffects(dt, now)
         local maxFc = math.max(fcL, fcR)
         if maxRpm > 5.0 then
             fx.enginePhase = fx.enginePhase + dt
-            local baseHum = clamp((maxRpm - 5.0) / 90.0, 0, 1) * 0.16
+            local baseHum = clamp((maxRpm - 5.0) / 90.0, 0, 1) * 0.045
             local abBoost = (maxRpm > 97.0 or maxFc > 2.2)
-                and clamp(math.max((maxRpm - 97.0) / 6.0, (maxFc - 2.2) / 2.5), 0, 1) * 0.65
+                and clamp(math.max((maxRpm - 97.0) / 6.0, (maxFc - 2.2) / 2.5), 0, 1) * 0.38
                 or 0
             local ef = (baseHum + abBoost) * (e.engineVibration or 0.45)
             local ep = fx.enginePhase
-            local e1 = math.sin(ep * 2.0 * math.pi * 25.0)
-            local e2 = math.cos(ep * 2.0 * math.pi * 33.7 + 0.5)
-            engY = (0.0009 * e1 + 0.0005 * e2) * ef
-            engPitch = (0.06 * e1) * ef
-            engRoll = (0.05 * e2) * ef
+            local e1 = math.sin(ep * 2.0 * math.pi * 5.6)
+            local e2 = math.cos(ep * 2.0 * math.pi * 8.1 + 0.5)
+            engY = (0.0003 * e1 + 0.0002 * e2) * ef
+            engPitch = (0.025 * e1) * ef
+            engRoll = (0.025 * e2) * ef
         end
     end
 
@@ -1353,24 +1461,24 @@ local function stepCockpitEffects(dt, now)
     local aeroY, aeroPitch, aeroRoll = 0, 0, 0
     if (e.aeroDragRumble or 0) > 0 then
         local ias = safeCallNum(LoGetIndicatedAirSpeed) or horizSpeed
-        local iasNorm = clamp((ias - 35.0) / 140.0, 0, 1)
-        local surfDrag = clamp(sbVal * 0.85 + gearVal * 0.55 + flapsVal * 0.35, 0, 1.2)
+        local iasNorm = clamp((ias - 50.0) / 140.0, 0, 1)
+        local surfDrag = clamp(sbVal * 0.80 + gearVal * 0.45 + flapsVal * 0.30, 0, 1.1)
         local af = surfDrag * iasNorm * (e.aeroDragRumble or 0.50)
         if af > 0.02 then
             fx.aeroPhase = fx.aeroPhase + dt
             local ap = fx.aeroPhase
-            local a1 = math.sin(ap * 2.0 * math.pi * 10.4 + 0.3)
-            local a2 = math.sin(ap * 2.0 * math.pi * 15.2 + 1.9)
-            aeroY = (0.0014 * a1 + 0.0009 * a2) * af
-            aeroPitch = (0.11 * a1) * af
-            aeroRoll = (0.09 * a2) * af
+            local a1 = math.sin(ap * 2.0 * math.pi * 3.1 + 0.3)
+            local a2 = math.sin(ap * 2.0 * math.pi * 5.3 + 1.9)
+            aeroY = (0.0006 * a1 + 0.0004 * a2) * af
+            aeroPitch = (0.055 * a1) * af
+            aeroRoll = (0.055 * a2) * af
         end
     end
 
     -- 8. Carrier Catapult Launch (+X G) & Arrested Wire Catch (-X G)
     local carX, carPitch, carY = 0, 0, 0
     if (e.carrierOpsImpulse or 0) > 0 then
-        local onDeck = onGround or gearDown
+        local onDeck = onGround or (agl ~= nil and agl < 25.0 and gearDown)
         if onDeck and (now - fx.lastCarrierAt > 1.2) then
             if longG > 1.75 then
                 fx.carrierAmp = clamp((longG - 1.2) / 2.2, 0.4, 1.2) * (e.carrierOpsImpulse or 0.75)
@@ -1387,10 +1495,10 @@ local function stepCockpitEffects(dt, now)
         if fx.carrierAmp > 0.002 then
             fx.carrierPhase = fx.carrierPhase + dt
             local env = fx.carrierAmp
-            local osc = math.sin(fx.carrierPhase * 2.0 * math.pi * 9.5)
-            carX = (0.042 * fx.carrierSign + 0.008 * osc) * env
-            carPitch = (-1.9 * fx.carrierSign + 0.65 * osc) * env
-            carY = (-0.010 + 0.006 * osc) * env
+            local osc = math.sin(fx.carrierPhase * 2.0 * math.pi * 4.5)
+            carX = (0.036 * fx.carrierSign + 0.005 * osc) * env
+            carPitch = (-1.6 * fx.carrierSign + 0.45 * osc) * env
+            carY = (-0.008 + 0.004 * osc) * env
             fx.carrierAmp = fx.carrierAmp * math.exp(-dt * 4.5)
         else
             fx.carrierAmp = 0
@@ -1439,30 +1547,41 @@ local function stepCockpitEffects(dt, now)
         if now < fx.gunActiveUntil then
             fx.gunPhase = fx.gunPhase + dt
             local wf = e.weaponRecoil or 0.60
-            local g1 = math.sin(fx.gunPhase * 2.0 * math.pi * 28.0)
-            local g2 = math.cos(fx.gunPhase * 2.0 * math.pi * 19.0)
-            weapX = (-0.0020 * g1) * wf
-            weapY = (0.0012 * g2) * wf
-            weapPitch = (-0.11 * g1) * wf
+            local g1 = math.sin(fx.gunPhase * 2.0 * math.pi * 8.5)
+            local g2 = math.cos(fx.gunPhase * 2.0 * math.pi * 6.2)
+            weapX = (-0.0014 * g1) * wf
+            weapY = (0.0007 * g2) * wf
+            weapPitch = (-0.065 * g1) * wf
         end
         if fx.releaseAmp > 0.002 then
             fx.releasePhase = fx.releasePhase + dt
-            local rOsc = math.sin(fx.releasePhase * 2.0 * math.pi * 14.0)
-            weapY = weapY + (-0.011 + 0.005 * rOsc) * fx.releaseAmp
-            weapPitch = weapPitch + (-0.55 + 0.25 * rOsc) * fx.releaseAmp
-            fx.releaseAmp = fx.releaseAmp * math.exp(-dt * 9.0)
+            local rOsc = math.sin(fx.releasePhase * 2.0 * math.pi * 5.2)
+            weapY = weapY + (-0.008 + 0.003 * rOsc) * fx.releaseAmp
+            weapPitch = weapPitch + (-0.42 + 0.16 * rOsc) * fx.releaseAmp
+            fx.releaseAmp = fx.releaseAmp * math.exp(-dt * 8.0)
         else
             fx.releaseAmp = 0
         end
     end
 
+    local shakeAlpha = 1 - math.exp(-dt / 0.05)
+    local rawShakeX = carX + weapX
+    local rawShakeY = tdY + rollY + bufY + engY + aeroY + carY + weapY
+    local rawShakePitch = tdPitch + rollPitch + bufPitch + engPitch + aeroPitch + carPitch + weapPitch
+    local rawShakeRoll = tdRoll + rollRoll + bufRoll + engRoll + aeroRoll
+
+    fx.shakeSmooth.x = fx.shakeSmooth.x + (rawShakeX - fx.shakeSmooth.x) * shakeAlpha
+    fx.shakeSmooth.y = fx.shakeSmooth.y + (rawShakeY - fx.shakeSmooth.y) * shakeAlpha
+    fx.shakeSmooth.pitch = fx.shakeSmooth.pitch + (rawShakePitch - fx.shakeSmooth.pitch) * shakeAlpha
+    fx.shakeSmooth.roll = fx.shakeSmooth.roll + (rawShakeRoll - fx.shakeSmooth.roll) * shakeAlpha
+
     local b = state.fxBlend
-    fx.out.x = (fx.smooth.x + carX + weapX) * b
-    fx.out.y = (fx.smooth.y + tdY + rollY + bufY + engY + aeroY + carY + weapY) * b
+    fx.out.x = (fx.smooth.x + fx.shakeSmooth.x) * b
+    fx.out.y = (fx.smooth.y + fx.shakeSmooth.y) * b
     fx.out.z = fx.smooth.z * b
     fx.out.yaw = fx.smooth.yaw * b
-    fx.out.pitch = (fx.smooth.pitch + tdPitch + rollPitch + bufPitch + engPitch + aeroPitch + carPitch + weapPitch) * b
-    fx.out.roll = (fx.smooth.roll + tdRoll + rollRoll + bufRoll + engRoll + aeroRoll) * b
+    fx.out.pitch = (fx.smooth.pitch + fx.shakeSmooth.pitch) * b
+    fx.out.roll = (fx.smooth.roll + fx.shakeSmooth.roll) * b
 end
 
 local function stepCamera(dt, now)
@@ -1587,6 +1706,10 @@ function LuaExportStart()
         txSock:settimeout(0)
         state.lastWallTime = socket.gettime()
         state.lastTelemetryTime = 0
+        state.lastModelTime = -1
+        state.lastModelAdvanceWall = state.lastWallTime
+        state.paused = false
+        state.extTrack.initialized = false
         state.extInfoBarHiddenOnce = false
         state.extInfoBarPulsesLeft = 0
         state.extInfoBarNextPulseAt = 0
@@ -1617,10 +1740,13 @@ function LuaExportBeforeNextFrame()
     end
 
     local modelTime = LoGetModelTime and LoGetModelTime() or 0
-    if state.lastModelTime >= 0 then
-        state.paused = (math.abs(modelTime - state.lastModelTime) < 1e-6)
+    if state.lastModelTime < 0 or math.abs(modelTime - state.lastModelTime) >= 1e-6 then
+        state.lastModelTime = modelTime
+        state.lastModelAdvanceWall = now
+        state.paused = false
+    else
+        state.paused = (now - (state.lastModelAdvanceWall or now)) >= 0.08
     end
-    state.lastModelTime = modelTime
 
     stepCamera(dt, now)
 

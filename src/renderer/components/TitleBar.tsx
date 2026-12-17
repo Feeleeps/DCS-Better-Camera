@@ -29,8 +29,15 @@ export const TitleBar: React.FC = () => {
     setActiveAircraft,
     setHeadtrackerHandoff,
     updateSettings,
+    downloadUpdate,
     installUpdate,
+    openReleasePage,
   } = useAppStore();
+
+  const hasUpdate =
+    updateStatus.phase === 'available' ||
+    updateStatus.phase === 'downloading' ||
+    updateStatus.phase === 'downloaded';
 
   const tabs: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'cameras', label: 'Cameras', icon: <Camera className="w-4 h-4" strokeWidth={1.5} /> },
@@ -71,6 +78,13 @@ export const TitleBar: React.FC = () => {
                 >
                   {tab.icon}
                   <span>{tab.label}</span>
+                  {tab.id === 'settings' && hasUpdate && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        updateStatus.phase === 'downloaded' ? 'bg-emerald-400' : 'bg-sky-400'
+                      }`}
+                    />
+                  )}
                 </button>
               );
             })}
@@ -118,40 +132,44 @@ export const TitleBar: React.FC = () => {
           </button>
         )}
 
-        {!onboarding &&
-          !settings.compactMode &&
-          (updateStatus.phase === 'available' ||
-            updateStatus.phase === 'downloading' ||
-            updateStatus.phase === 'downloaded') && (
-            <button
-              onClick={() => {
-                if (updateStatus.phase === 'downloaded') {
-                  installUpdate();
+        {!onboarding && !settings.compactMode && hasUpdate && (
+          <button
+            onClick={() => {
+              if (updateStatus.phase === 'downloaded') {
+                installUpdate();
+              } else if (updateStatus.phase === 'available') {
+                if (updateStatus.isPortable) {
+                  openReleasePage();
                 } else {
-                  setActiveTab('settings');
+                  downloadUpdate();
                 }
-              }}
-              title={
-                updateStatus.phase === 'downloaded'
-                  ? `Restart and install v${updateStatus.latestVersion}`
-                  : `Update v${updateStatus.latestVersion} available`
+              } else {
+                setActiveTab('settings');
               }
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
-                updateStatus.phase === 'downloaded'
-                  ? 'bg-[#EDEDED] hover:bg-white text-[#0F0F10] border-transparent'
-                  : 'bg-[#19191B] hover:bg-[#232325] text-sky-300 border-sky-400/35'
-              }`}
-            >
-              <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span>
-                {updateStatus.phase === 'downloaded'
-                  ? 'Restart to update'
-                  : updateStatus.phase === 'downloading'
-                    ? `${updateStatus.downloadPercent ?? 0}%`
-                    : `v${updateStatus.latestVersion}`}
-              </span>
-            </button>
-          )}
+            }}
+            title={
+              updateStatus.phase === 'downloaded'
+                ? `Restart and install v${updateStatus.latestVersion}`
+                : updateStatus.phase === 'downloading'
+                  ? `Downloading update (${updateStatus.downloadPercent ?? 0}%)`
+                  : `Download and install v${updateStatus.latestVersion}`
+            }
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+              updateStatus.phase === 'downloaded'
+                ? 'bg-emerald-400 hover:bg-emerald-300 text-[#0F0F10] border-transparent'
+                : 'bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border-sky-400/60'
+            }`}
+          >
+            <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>
+              {updateStatus.phase === 'downloaded'
+                ? 'Restart to update'
+                : updateStatus.phase === 'downloading'
+                  ? `Updating ${updateStatus.downloadPercent ?? 0}%`
+                  : `Update v${updateStatus.latestVersion}`}
+            </span>
+          </button>
+        )}
 
         {!onboarding && (
           <button

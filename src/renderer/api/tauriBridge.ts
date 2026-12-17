@@ -84,6 +84,10 @@ export function createTauriDcsCamApi(): DcsCamApi {
     resetDefaultKeybinds: () => call('keybinds_reset_defaults'),
     startRecording: (target) => call('input_start_recording', { target }),
     cancelRecording: () => call('input_cancel_recording'),
+    submitRecordingWebKey: (vkCode, isDown, ctrl, alt, shift) =>
+      call('input_recording_web_key', { vkCode, isDown, ctrl, alt, shift }),
+    submitWebHotkey: (vkCode, ctrl, alt, shift) =>
+      call('input_web_hotkey', { vkCode, ctrl, alt, shift }),
     updateSettings: (partial) => call('settings_update', { partial }),
     detectInstallations: () => call('dcs_detect_installations'),
     installDcsScript: (dcsPath) => call('dcs_install', { dcsPath }),

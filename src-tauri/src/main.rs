@@ -80,7 +80,7 @@ fn main() {
                 let st_upd = Arc::clone(&st_setup);
                 let obs_upd = Arc::clone(&observer);
                 thread::spawn(move || {
-                    thread::sleep(Duration::from_millis(8000));
+                    thread::sleep(Duration::from_millis(2500));
                     st_upd.updater_service.check_for_updates(false, obs_upd);
                 });
             }
@@ -95,7 +95,7 @@ fn main() {
                     .main_target_visible
                     .store(!start_hidden, Ordering::Relaxed);
 
-                let _ = win.set_skip_taskbar(!st_setup.should_show_in_taskbar(&settings));
+                st_setup.sync_taskbar_style(&win, &settings);
                 let _ = win.set_always_on_top(settings.always_on_top);
                 if is_compact {
                     let _ = win.set_min_size(Some(LogicalSize::new(340.0, 400.0)));
@@ -182,6 +182,8 @@ fn main() {
             commands::keybinds_reset_defaults,
             commands::input_start_recording,
             commands::input_cancel_recording,
+            commands::input_recording_web_key,
+            commands::input_web_hotkey,
             commands::settings_update,
             commands::dcs_detect_installations,
             commands::dcs_install,

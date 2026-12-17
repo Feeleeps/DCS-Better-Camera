@@ -180,7 +180,7 @@ export const ACTION_METADATA: ActionMeta[] = [
   { action: 'prevInternal', label: 'Previous Internal View', category: 'system', description: 'Cycle backward through cockpit views' },
   { action: 'nextExternal', label: 'Next External View', category: 'system', description: 'Cycle forward through external views' },
   { action: 'prevExternal', label: 'Previous External View', category: 'system', description: 'Cycle backward through external views' },
-  { action: 'dropStaticCam', label: 'Drop Temp Static Cam', category: 'system', description: 'Drop a temporary static camera at your current position' },
+  { action: 'dropStaticCam', label: 'Temp Static Camera', category: 'system', description: 'Drop a temporary static world camera behind your aircraft' },
 ];
 
 export function createStarterPresets(): CameraPreset[] {
@@ -308,7 +308,7 @@ export function createDefaultWatcherStatus(): DcsWatcherStatus {
   };
 }
 
-export function createDefaultUpdateStatus(currentVersion = '1.0.1'): AppUpdateStatus {
+export function createDefaultUpdateStatus(currentVersion = '1.0.2'): AppUpdateStatus {
   return {
     phase: 'idle',
     currentVersion,

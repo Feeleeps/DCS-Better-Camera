@@ -48,6 +48,9 @@ export const FirstTimeSetupFlow: React.FC = () => {
   const [startupChoice, setStartupChoice] = useState<StartupMode>(
     settings.startupMode === 'full' ? 'full' : 'tray'
   );
+  const [autoLaunchWithDcs, setAutoLaunchWithDcs] = useState<boolean>(
+    settings.autoLaunchWithDcs ?? true
+  );
   const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
@@ -88,6 +91,7 @@ export const FirstTimeSetupFlow: React.FC = () => {
       startupMode: mode,
       compactMode: mode !== 'full',
       alwaysOnTop: false,
+      autoLaunchWithDcs,
     });
     setActiveTab('cameras');
     if (tuckToTray) {
@@ -500,6 +504,23 @@ export const FirstTimeSetupFlow: React.FC = () => {
                   </div>
                 </button>
               </div>
+
+              <label className="p-3.5 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] flex items-center justify-between gap-3 cursor-pointer hover:border-[#EDEDED]/[0.16] transition-colors duration-150">
+                <div>
+                  <div className="text-xs font-medium text-[#EDEDED]">
+                    Auto-launch in system tray when DCS starts
+                  </div>
+                  <div className="text-[11px] text-[#85858B] mt-0.5">
+                    Runs a lightweight background watcher at Windows sign-in so Better Camera opens in the tray whenever DCS.exe launches.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={autoLaunchWithDcs}
+                  onChange={(e) => setAutoLaunchWithDcs(e.target.checked)}
+                  className="accent-sky-400 cursor-pointer shrink-0"
+                />
+              </label>
             </div>
           )}
         </div>

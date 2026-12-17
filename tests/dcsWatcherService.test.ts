@@ -75,15 +75,15 @@ describe('DcsWatcherService helpers & lifecycle settings', () => {
     expect(vbs).toContain('shell.Run cmd, 0, False');
   });
 
-  it('defaults autoLaunchWithDcs and autoCloseWithDcs to false and persists updates', () => {
+  it('defaults autoLaunchWithDcs to true and autoCloseWithDcs to false and persists updates', () => {
     const dir = makeTempDir();
     const store = new ProfileStore(dir);
-    expect(store.getSettings().autoLaunchWithDcs).toBe(false);
+    expect(store.getSettings().autoLaunchWithDcs).toBe(true);
     expect(store.getSettings().autoCloseWithDcs).toBe(false);
 
-    store.updateSettings({ autoLaunchWithDcs: true, autoCloseWithDcs: true });
+    store.updateSettings({ autoLaunchWithDcs: false, autoCloseWithDcs: true });
     const reloaded = new ProfileStore(dir).getSettings();
-    expect(reloaded.autoLaunchWithDcs).toBe(true);
+    expect(reloaded.autoLaunchWithDcs).toBe(false);
     expect(reloaded.autoCloseWithDcs).toBe(true);
   });
 });

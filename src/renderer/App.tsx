@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { isTauriRuntime, startTauriWindowDrag } from './api/tauriBridge';
 import { TitleBar } from './components/TitleBar';
 import { CamerasPage } from './pages/CamerasPage';
 import { CompactView } from './pages/CompactView';
@@ -10,6 +11,9 @@ import { useAppStore } from './store/useAppStore';
 
 export const App: React.FC = () => {
   const { initialized, activeTab, settings, init } = useAppStore();
+  const [windowFocused, setWindowFocused] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hasFocus() : false
+  );
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
@@ -35,13 +39,35 @@ export const App: React.FC = () => {
       window.dcsCam.setTypingInInput(isTextElement(document.activeElement));
     };
 
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !isTauriRuntime()) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('.drag-region') && !target.closest('.no-drag')) {
+        startTauriWindowDrag();
+      }
+    };
+
+    const onFocus = () => setWindowFocused(true);
+    const onBlur = () => setWindowFocused(false);
+    const unsubWinFocus = window.dcsCam.onWindowFocus?.((focused) => {
+      setWindowFocused(focused);
+    });
+
     window.addEventListener('focusin', onFocusIn);
     window.addEventListener('focusout', onFocusOut);
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
 
     return () => {
       cleanup?.();
+      unsubWinFocus?.();
       window.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('focusout', onFocusOut);
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
     };
   }, [init]);
 
@@ -53,8 +79,18 @@ export const App: React.FC = () => {
     );
   }
 
+  const focusRingClass = windowFocused
+    ? settings.compactMode && settings.onboardingCompleted
+      ? 'ring-2 ring-inset ring-sky-400/85 shadow-[inset_0_0_12px_rgba(56,189,248,0.18)]'
+      : 'ring-1 ring-inset ring-sky-400/55'
+    : 'ring-1 ring-inset ring-[#EDEDED]/[0.12]';
+
   return (
-    <div className="h-screen w-screen bg-[#141415] text-[#EDEDED] flex flex-col overflow-hidden">
+    <div className="relative h-screen w-screen bg-[#141415] text-[#EDEDED] flex flex-col overflow-hidden">
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-50 transition-all duration-150 ${focusRingClass}`}
+      />
       <TitleBar />
       {!settings.onboardingCompleted ? (
         <FirstTimeSetupFlow />

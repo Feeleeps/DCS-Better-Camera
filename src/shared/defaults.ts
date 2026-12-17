@@ -105,7 +105,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showExactMetrics: false,
   autoHideExternalInfoBar: true,
   autoPauseWalkaroundSeats: true,
-  autoLaunchWithDcs: false,
+  autoLaunchWithDcs: true,
   autoCloseWithDcs: false,
   autoCheckUpdates: true,
   customDcsPath: '',

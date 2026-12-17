@@ -552,11 +552,13 @@ function createMainWindow(): void {
 
   mainWindow.on('focus', () => {
     inputManager?.setAppFocused(true);
+    mainWindow?.webContents.send('event:windowFocus', true);
     syncOverlayTopMost();
     broadcastState();
   });
   mainWindow.on('blur', () => {
     inputManager?.setAppFocused(false);
+    mainWindow?.webContents.send('event:windowFocus', false);
     syncOverlayTopMost();
   });
 

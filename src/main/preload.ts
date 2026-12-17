@@ -96,6 +96,7 @@ export interface DcsCamApi {
   onInputStatus: (cb: (status: InputStatus) => void) => () => void;
   onUpdateStatus: (cb: (status: AppUpdateStatus) => void) => () => void;
   onActivePresetChanged: (cb: (presetId: string) => void) => () => void;
+  onWindowFocus?: (cb: (focused: boolean) => void) => () => void;
 }
 
 const api: DcsCamApi = {
@@ -175,6 +176,11 @@ const api: DcsCamApi = {
     const handler = (_: unknown, presetId: string) => cb(presetId);
     ipcRenderer.on('event:activePresetChanged', handler);
     return () => ipcRenderer.removeListener('event:activePresetChanged', handler);
+  },
+  onWindowFocus: (cb) => {
+    const handler = (_: unknown, focused: boolean) => cb(focused);
+    ipcRenderer.on('event:windowFocus', handler);
+    return () => ipcRenderer.removeListener('event:windowFocus', handler);
   },
 };
 

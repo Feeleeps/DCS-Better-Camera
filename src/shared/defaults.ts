@@ -308,7 +308,7 @@ export function createDefaultWatcherStatus(): DcsWatcherStatus {
   };
 }
 
-export function createDefaultUpdateStatus(currentVersion = '1.0.3'): AppUpdateStatus {
+export function createDefaultUpdateStatus(currentVersion = '1.0.4'): AppUpdateStatus {
   return {
     phase: 'idle',
     currentVersion,

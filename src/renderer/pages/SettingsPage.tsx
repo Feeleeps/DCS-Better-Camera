@@ -8,6 +8,7 @@ import {
   SENSITIVITY_LABELS,
   SPEED_LABELS,
 } from '../utils/metricFormat';
+import { ReleaseNotesBody } from '../utils/releaseNotesMarkdown';
 import { useAppStore } from '../store/useAppStore';
 
 const EFFECT_INTENSITY_LABELS = ['Off', 'Subtle', 'Realistic', 'Pronounced', 'Strong'];
@@ -666,11 +667,6 @@ export const SettingsPage: React.FC = () => {
                 {updateStatus.phase === 'idle' &&
                   'Click Check for updates to look for a new release'}
               </div>
-              {updateStatus.releaseNotes && updateStatus.phase === 'available' && (
-                <div className="text-[11px] text-[#85858B] truncate">
-                  {updateStatus.releaseNotes}
-                </div>
-              )}
               {updateStatus.phase === 'downloading' && (
                 <div className="w-48 h-1 rounded-full bg-[#232325] overflow-hidden">
                   <div
@@ -724,6 +720,14 @@ export const SettingsPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {updateStatus.releaseNotes &&
+            (updateStatus.phase === 'available' ||
+              updateStatus.phase === 'downloaded') && (
+              <div className="bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg px-4 py-3">
+                <ReleaseNotesBody markdown={updateStatus.releaseNotes} />
+              </div>
+            )}
         </section>
 
         {/* HOTAS / Controllers */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, ExternalLink, RefreshCw, X } from 'lucide-react';
+import { summarizeReleaseNotes } from '../utils/releaseNotesMarkdown';
 import { useAppStore } from '../store/useAppStore';
 
 export const UpdateBanner: React.FC = () => {
@@ -70,7 +71,7 @@ export const UpdateBanner: React.FC = () => {
             updateStatus.phase === 'available' &&
             updateStatus.releaseNotes && (
               <div className="text-[11px] text-[#A1A1A6] truncate">
-                {updateStatus.releaseNotes}
+                {summarizeReleaseNotes(updateStatus.releaseNotes)}
               </div>
             )}
           {isDownloading && (

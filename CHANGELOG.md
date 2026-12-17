@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.4
+
+### Fixes
+- **Model-Time External Camera Tracking:** Switched attached external camera tracking in `DCSBetterCamera.lua` to use DCS's simulation clock (`LoGetModelTime()`) instead of post-hook wall time, removed the 45 ms rubber-band spring filter and velocity smoothing delay, and added a 15-frame diagnostic burst (`ExtDiag`) to `dcs.log` on entering External view.
+- **Formatted GitHub Release Notes:** Parsed Markdown headings, bold labels, inline code, and links in the update banner and **Settings → App updates** instead of displaying raw `#` / `**` / `` ` `` syntax.
+
 ## v1.0.3
 
 ### New Features & Fixes

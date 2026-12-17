@@ -458,8 +458,13 @@ local state = {
         pos = { x = 0, y = 0, z = 0 },
         vel = { x = 0, y = 0, z = 0 },
         lastRawPos = { x = 0, y = 0, z = 0 },
-        smoothDt = 0.016,
-        lastUpdatedWall = 0
+        anchorPos = { x = 0, y = 0, z = 0 },
+        anchorWall = 0,
+        smoothModelDt = 0.016,
+        lastModelDt = 0.0,
+        lastUpdatedWall = 0,
+        diagLeft = 0,
+        beforePos = nil
     },
     autoHideExternalInfoBar = true,
     extInfoBarHiddenOnce = false,
@@ -717,6 +722,7 @@ local function switchDcsView(mode, now)
         state.extNeedsReset = true
         state.extResetWaitUntil = 0
         state.extFov = EXT_FOV_DEFAULT
+        state.extTrack.diagLeft = 15
         LoSetCommand(cmdIds.iCommandViewFree or 16)
         -- Wait briefly so DCS switches to F11 Free Camera before 338 reset & LoSetCameraPosition run
         state.f11ReadyTime = (now or 0) + 0.22
@@ -774,19 +780,22 @@ local function getTrackedExternalSelfData(selfData, now, dt)
     end
     local tr = state.extTrack
     local acName = selfData.Name or "Unknown"
-    local clampedDt = clamp(dt or 0.016, 0.001, 0.05)
+    local wallDt = clamp(dt or 0.016, 0.0005, 0.05)
+    local modelDt = tr.lastModelDt or 0
 
     local okVel, vecVel = false, nil
     if LoGetVectorVelocity then
         okVel, vecVel = pcall(LoGetVectorVelocity)
     end
     local vx, vy, vz = 0, 0, 0
-    if okVel and type(vecVel) == "table" and isFinite(vecVel.x) and isFinite(vecVel.y) and isFinite(vecVel.z) then
+    local hasVecVel = okVel and type(vecVel) == "table" and isFinite(vecVel.x) and isFinite(vecVel.y) and isFinite(vecVel.z)
+    if hasVecVel then
         vx, vy, vz = vecVel.x, vecVel.y, vecVel.z
-    elseif tr.initialized then
-        vx = (raw.x - tr.lastRawPos.x) / clampedDt
-        vy = (raw.y - tr.lastRawPos.y) / clampedDt
-        vz = (raw.z - tr.lastRawPos.z) / clampedDt
+    elseif tr.initialized and modelDt > 1e-6 then
+        local invDt = 1.0 / clamp(modelDt, 0.001, 0.05)
+        vx = (raw.x - tr.lastRawPos.x) * invDt
+        vy = (raw.y - tr.lastRawPos.y) * invDt
+        vz = (raw.z - tr.lastRawPos.z) * invDt
     end
 
     local dxGap = raw.x - tr.pos.x
@@ -802,51 +811,65 @@ local function getTrackedExternalSelfData(selfData, now, dt)
         tr.initialized = true
         tr.aircraftName = acName
         tr.pos.x, tr.pos.y, tr.pos.z = raw.x, raw.y, raw.z
+        tr.anchorPos.x, tr.anchorPos.y, tr.anchorPos.z = raw.x, raw.y, raw.z
         tr.vel.x, tr.vel.y, tr.vel.z = vx, vy, vz
         tr.lastRawPos.x, tr.lastRawPos.y, tr.lastRawPos.z = raw.x, raw.y, raw.z
-        tr.smoothDt = clampedDt
+        tr.anchorWall = now
+        tr.smoothModelDt = wallDt
         tr.lastUpdatedWall = now
         return selfData
     end
+
+    local rawStepX = raw.x - tr.lastRawPos.x
+    local rawStepY = raw.y - tr.lastRawPos.y
+    local rawStepZ = raw.z - tr.lastRawPos.z
+    local rawStep = math.sqrt(rawStepX * rawStepX + rawStepY * rawStepY + rawStepZ * rawStepZ)
 
     tr.lastRawPos.x, tr.lastRawPos.y, tr.lastRawPos.z = raw.x, raw.y, raw.z
     tr.lastUpdatedWall = now
 
     if state.paused then
+        tr.anchorPos.x, tr.anchorPos.y, tr.anchorPos.z = raw.x, raw.y, raw.z
         tr.pos.x, tr.pos.y, tr.pos.z = raw.x, raw.y, raw.z
         tr.vel.x, tr.vel.y, tr.vel.z = 0, 0, 0
+        tr.anchorWall = now
         return selfData
     end
 
-    tr.smoothDt = tr.smoothDt + (clampedDt - tr.smoothDt) * clamp(clampedDt / 0.15, 0.02, 0.3)
+    if hasVecVel then
+        tr.vel.x, tr.vel.y, tr.vel.z = vx, vy, vz
+    elseif modelDt > 1e-6 then
+        local vAlpha = 1 - math.exp(-wallDt / 0.015)
+        tr.vel.x = tr.vel.x + (vx - tr.vel.x) * vAlpha
+        tr.vel.y = tr.vel.y + (vy - tr.vel.y) * vAlpha
+        tr.vel.z = tr.vel.z + (vz - tr.vel.z) * vAlpha
+    end
 
-    local vAlpha = 1 - math.exp(-clampedDt / 0.02)
-    tr.vel.x = tr.vel.x + (vx - tr.vel.x) * vAlpha
-    tr.vel.y = tr.vel.y + (vy - tr.vel.y) * vAlpha
-    tr.vel.z = tr.vel.z + (vz - tr.vel.z) * vAlpha
-
-    -- Dead-reckon along world velocity across variable render/sim steps,
-    -- leading by one smoothed frame step so F11 camera matches the rendered aircraft.
-    local predX = tr.pos.x + tr.vel.x * clampedDt
-    local predY = tr.pos.y + tr.vel.y * clampedDt
-    local predZ = tr.pos.z + tr.vel.z * clampedDt
-
-    local targX = raw.x + tr.vel.x * tr.smoothDt
-    local targY = raw.y + tr.vel.y * tr.smoothDt
-    local targZ = raw.z + tr.vel.z * tr.smoothDt
-
-    local errX = targX - predX
-    local errY = targY - predY
-    local errZ = targZ - predZ
-    local errDist = math.sqrt(errX * errX + errY * errY + errZ * errZ)
-
-    if errDist > 40.0 then
-        tr.pos.x, tr.pos.y, tr.pos.z = targX, targY, targZ
+    local leadDt
+    if modelDt > 1e-6 then
+        -- Model stepped cleanly: re-anchor to exact sim state (zero rubber-band spring)
+        local clampedSimDt = clamp(modelDt, 0.001, 0.05)
+        tr.smoothModelDt = tr.smoothModelDt + (clampedSimDt - tr.smoothModelDt) * clamp(wallDt / 0.25, 0.02, 0.25)
+        tr.anchorPos.x, tr.anchorPos.y, tr.anchorPos.z = raw.x, raw.y, raw.z
+        tr.anchorWall = now
+        leadDt = clampedSimDt
     else
-        local corrAlpha = 1 - math.exp(-clampedDt / 0.045)
-        tr.pos.x = predX + errX * corrAlpha
-        tr.pos.y = predY + errY * corrAlpha
-        tr.pos.z = predZ + errZ * corrAlpha
+        -- Render frame ran between simulation ticks (<80ms pause window): extrapolate smoothly
+        local sinceAnchor = clamp(now - (tr.anchorWall or now), 0, 0.08)
+        leadDt = sinceAnchor + tr.smoothModelDt
+    end
+
+    tr.pos.x = tr.anchorPos.x + tr.vel.x * leadDt
+    tr.pos.y = tr.anchorPos.y + tr.vel.y * leadDt
+    tr.pos.z = tr.anchorPos.z + tr.vel.z * leadDt
+
+    if tr.diagLeft and tr.diagLeft > 0 then
+        tr.beforePos = { x = raw.x, y = raw.y, z = raw.z }
+        local speed = math.sqrt(tr.vel.x * tr.vel.x + tr.vel.y * tr.vel.y + tr.vel.z * tr.vel.z)
+        dcsLog(string.format(
+            "ExtDiag#%d wallDt=%.4f modelDt=%.4f leadDt=%.4f rawStep=%.3f spd=%.1f",
+            16 - tr.diagLeft, wallDt, modelDt, leadDt, rawStep, speed
+        ))
     end
 
     return {
@@ -1723,10 +1746,11 @@ function LuaExportStart()
 end
 
 function LuaExportBeforeNextFrame()
+    local now = socket and socket.gettime() or nil
     if prevBefore then pcall(prevBefore) end
     if not socket or not rxSock then return end
 
-    local now = socket.gettime()
+    now = now or socket.gettime()
     local dt = clamp(now - state.lastWallTime, 0.0001, 0.1)
     state.lastWallTime = now
 
@@ -1740,11 +1764,18 @@ function LuaExportBeforeNextFrame()
     end
 
     local modelTime = LoGetModelTime and LoGetModelTime() or 0
-    if state.lastModelTime < 0 or math.abs(modelTime - state.lastModelTime) >= 1e-6 then
+    if state.lastModelTime < 0 then
+        state.lastModelTime = modelTime
+        state.lastModelAdvanceWall = now
+        state.extTrack.lastModelDt = dt
+        state.paused = false
+    elseif math.abs(modelTime - state.lastModelTime) >= 1e-6 then
+        state.extTrack.lastModelDt = math.max(0, modelTime - state.lastModelTime)
         state.lastModelTime = modelTime
         state.lastModelAdvanceWall = now
         state.paused = false
     else
+        state.extTrack.lastModelDt = 0
         state.paused = (now - (state.lastModelAdvanceWall or now)) >= 0.08
     end
 
@@ -1758,6 +1789,19 @@ end
 
 function LuaExportAfterNextFrame()
     if prevAfter then pcall(prevAfter) end
+    local tr = state.extTrack
+    if tr.diagLeft and tr.diagLeft > 0 and tr.beforePos then
+        local sd = LoGetSelfData and LoGetSelfData() or nil
+        if sd and sd.Position then
+            local dx = sd.Position.x - tr.beforePos.x
+            local dy = sd.Position.y - tr.beforePos.y
+            local dz = sd.Position.z - tr.beforePos.z
+            local step = math.sqrt(dx * dx + dy * dy + dz * dz)
+            dcsLog(string.format("ExtDiagAfter#%d afterStep=%.3f modelTime=%.4f", 16 - tr.diagLeft, step, LoGetModelTime and LoGetModelTime() or 0))
+        end
+        tr.beforePos = nil
+        tr.diagLeft = tr.diagLeft - 1
+    end
 end
 
 function LuaExportStop()

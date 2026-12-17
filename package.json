@@ -2,83 +2,15 @@
   "name": "dcs-better-camera",
   "version": "1.0.0",
   "description": "Custom camera manager for DCS World",
-  "main": "dist-main/main/index.js",
-  "build": {
-    "appId": "com.dcsbettercamera.app",
-    "productName": "DCS Better Camera",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist-main/**/*",
-      "dist-renderer/**/*",
-      "package.json",
-      "!node_modules/**/*",
-      "node_modules/koffi/package.json",
-      "node_modules/koffi/index.js",
-      "node_modules/koffi/indirect.js",
-      "node_modules/koffi/build/koffi/win32_x64/**/*"
-    ],
-    "asarUnpack": [
-      "node_modules/koffi/build/koffi/win32_x64/**/*"
-    ],
-    "electronLanguages": [
-      "en-US"
-    ],
-    "extraResources": [
-      "assets",
-      "lua"
-    ],
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Feeleeps",
-        "repo": "DCS-Better-Camera"
-      }
-    ],
-    "win": {
-      "icon": "assets/icon.ico",
-      "signAndEditExecutable": false,
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "installerIcon": "assets/icon.ico",
-      "uninstallerIcon": "assets/icon.ico"
-    }
-  },
   "scripts": {
     "dev:renderer": "vite",
-    "build:main": "tsc -p tsconfig.main.json --noEmit && node scripts/build-main.js",
-    "watch:main": "tsc -p tsconfig.main.json -w",
-    "dev": "concurrently -k \"npm run dev:renderer\" \"npm run watch:main\" \"wait-on tcp:127.0.0.1:5173 dist-main/main/index.js && node scripts/dev-electron.js\"",
-    "build": "npm run build:main && vite build",
-    "dist": "npm run build && electron-builder --win && node scripts/prepare-github-release.js",
-    "release:prep": "node scripts/prepare-github-release.js",
-    "start": "npm run build && electron .",
+    "build": "vite build",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "test": "vitest run"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
-    "koffi": "^2.9.2",
+    "@tauri-apps/api": "^2.13.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -86,19 +18,13 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
-    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.1",
-    "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
-    "concurrently": "^9.1.0",
-    "electron": "^34.0.0",
-    "electron-builder": "^25.1.8",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
-    "vitest": "^2.1.8",
-    "wait-on": "^8.0.1"
+    "vitest": "^2.1.8"
   }
 }

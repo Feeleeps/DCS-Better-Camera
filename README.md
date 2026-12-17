@@ -148,9 +148,8 @@ npm run tauri:dev
 │   ├── crates/dcs-cam-win32/     # Windows hooks, joystick, UDP, overlay, watcher & updater
 │   └── src/                      # Tauri desktop app host, commands & tray
 ├── src/
-│   ├── main/                     # Legacy Electron backend (archived on backup/electron-v1.1.0)
 │   ├── renderer/                 # React + Tailwind + Zustand UI
-│   └── shared/                   # Shared types & defaults
+│   └── shared/                   # Shared types, defaults & input matching
 └── tests/                        # Unit tests
 ```
 

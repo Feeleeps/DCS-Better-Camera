@@ -337,3 +337,80 @@ export interface RecordingResult {
   binding: InputBinding | null;
   target: RecordingTarget;
 }
+
+
+export interface DcsCamApi {
+  getBootstrapState: () => Promise<AppBootstrapState>;
+  refreshState: () => Promise<AppBootstrapState>;
+  setActiveAircraft: (aircraftId: string) => Promise<void>;
+  activatePreset: (aircraftId: string, presetId: string) => Promise<void>;
+  upsertPreset: (aircraftId: string, preset: CameraPreset) => Promise<void>;
+  deletePreset: (aircraftId: string, presetId: string) => Promise<void>;
+  duplicatePreset: (aircraftId: string, presetId: string) => Promise<CameraPreset | null>;
+  reorderPresets: (aircraftId: string, mode: CameraMode, orderedIds: string[]) => Promise<void>;
+  importStarterPresets: (aircraftId: string) => Promise<void>;
+  importSnapViews: (aircraftId: string) => Promise<{ importedCount: number; sourcePath: string | null }>;
+  exportProfileDialog: (
+    aircraftId: string,
+    options?: ProfileExportOptions
+  ) => Promise<{ saved: boolean; fileName?: string }>;
+  exportProfileCode: (
+    aircraftId: string,
+    options?: ProfileExportOptions
+  ) => Promise<{ code: string }>;
+  pickImportFile: () => Promise<{
+    cancelled?: boolean;
+    preview?: ProfileImportPreview;
+    error?: string;
+  }>;
+  parseImportText: (
+    rawText: string
+  ) => Promise<{ preview?: ProfileImportPreview; error?: string }>;
+  readClipboardPreview: () => Promise<{
+    preview?: ProfileImportPreview;
+    error?: string;
+  }>;
+  importApply: (
+    rawText: string,
+    options?: ProfileImportOptions
+  ) => Promise<ProfileImportResult>;
+  setTypingInInput: (typing: boolean) => Promise<void>;
+  streamLivePose: (
+    mode: CameraMode,
+    attachMode: ExternalAttachMode,
+    pose: CameraPose,
+    internalViewType?: InternalViewType
+  ) => Promise<void>;
+  captureCurrentView: (mode: CameraMode, attachMode: ExternalAttachMode) => Promise<CameraPose>;
+  dropStaticCam: () => Promise<void>;
+  activateDcsView: (view: DcsNativeView) => Promise<void>;
+  resetCamera: () => Promise<void>;
+  setHeadtrackerHandoff: (enabled: boolean) => Promise<void>;
+  setKeybind: (action: ManipulationAction, binding: InputBinding | null) => Promise<void>;
+  resetDefaultKeybinds: () => Promise<void>;
+  startRecording: (target: RecordingTarget) => Promise<void>;
+  cancelRecording: () => Promise<void>;
+  updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
+  detectInstallations: () => Promise<DcsInstallation[]>;
+  installDcsScript: (dcsPath: string) => Promise<{ backupPath: string | null }>;
+  uninstallDcsScript: (dcsPath: string) => Promise<void>;
+  unbindDcsCameraKeys: (dcsPath: string) => Promise<{ modifiedCount: number }>;
+  restoreDcsCameraKeys: (dcsPath: string) => Promise<{ restoredCount: number }>;
+  expandCockpitRange: (dcsPath: string) => Promise<{ expanded: boolean }>;
+  restoreCockpitRange: (dcsPath: string) => Promise<{ restored: boolean }>;
+  browseDcsPath: () => Promise<string | null>;
+  toggleOverlay: (force?: boolean) => Promise<boolean>;
+  windowControl: (action: 'minimize' | 'maximize' | 'close') => Promise<void>;
+  checkForUpdates: () => Promise<AppUpdateStatus>;
+  downloadUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  openReleasePage: () => Promise<void>;
+
+  onTelemetry: (cb: (telemetry: DcsTelemetry) => void) => () => void;
+  onStateUpdated: (cb: (state: AppBootstrapState) => void) => () => void;
+  onRecordingResult: (cb: (res: RecordingResult) => void) => () => void;
+  onInputStatus: (cb: (status: InputStatus) => void) => () => void;
+  onUpdateStatus: (cb: (status: AppUpdateStatus) => void) => () => void;
+  onActivePresetChanged: (cb: (presetId: string) => void) => () => void;
+  onWindowFocus?: (cb: (focused: boolean) => void) => () => void;
+}

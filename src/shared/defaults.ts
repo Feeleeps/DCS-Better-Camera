@@ -296,7 +296,7 @@ export function createStarterPresets(): CameraPreset[] {
 
 export function createDefaultWatcherStatus(): DcsWatcherStatus {
   return {
-    supported: typeof process !== 'undefined' ? process.platform === 'win32' : true,
+    supported: true,
     enabled: false,
     running: false,
     startupRegistered: false,

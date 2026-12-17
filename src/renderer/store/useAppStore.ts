@@ -19,6 +19,7 @@ import {
   KeybindMap,
   ManipulationAction,
   RecordingTarget,
+  DcsCamApi,
 } from '../../shared/types';
 import {
   createDefaultUpdateStatus,
@@ -27,7 +28,6 @@ import {
   DEFAULT_KEYBINDS,
   DEFAULT_SETTINGS,
 } from '../../shared/defaults';
-import type { DcsCamApi } from '../../main/preload';
 
 declare global {
   interface Window {

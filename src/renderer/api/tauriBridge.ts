@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { DcsCamApi } from '../../main/preload';
+import type { DcsCamApi } from '../../shared/types';
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {

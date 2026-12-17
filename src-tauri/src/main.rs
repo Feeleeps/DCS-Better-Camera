@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use tauri::{LogicalSize, Manager, WindowEvent};
+use tauri::{Emitter, LogicalSize, Manager, WindowEvent};
 
 use crate::state::{RuntimeState, TauriBridgeObserver};
 
@@ -126,6 +126,7 @@ fn main() {
                         if let Some(im) = st_ev.input_manager.lock().unwrap().as_ref() {
                             im.set_app_focused(*focused);
                         }
+                        let _ = app_ev.emit("event:windowFocus", *focused);
                         st_ev.sync_overlay_top_most(&app_ev);
                         if *focused {
                             st_ev.broadcast_state(&app_ev);

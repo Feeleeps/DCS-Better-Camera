@@ -106,6 +106,7 @@ export function createTauriDcsCamApi(): DcsCamApi {
     onInputStatus: (cb) => subscribe('event:inputStatus', cb),
     onUpdateStatus: (cb) => subscribe('event:updateStatus', cb),
     onActivePresetChanged: (cb) => subscribe('event:activePresetChanged', cb),
+    onWindowFocus: (cb) => subscribe('event:windowFocus', cb),
   };
 }
 

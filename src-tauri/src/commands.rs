@@ -710,6 +710,13 @@ pub fn updater_download(app: AppHandle, state: State<'_, Arc<RuntimeState>>) {
 
 #[tauri::command]
 pub fn updater_install(app: AppHandle, state: State<'_, Arc<RuntimeState>>) {
+    state.watcher_service.lock().unwrap().stop_for_update();
+    if let Some(mut im) = state.input_manager.lock().unwrap().take() {
+        im.stop();
+    }
+    if let Some(mut u) = state.udp_bridge.lock().unwrap().take() {
+        u.stop();
+    }
     if state.updater_service.quit_and_install() {
         app.exit(0);
     }

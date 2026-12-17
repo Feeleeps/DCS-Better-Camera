@@ -6,10 +6,13 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Write;
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
+
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use windows_sys::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
@@ -51,7 +54,8 @@ pub fn open_external_url(url: &str) {
 fn detect_is_portable() -> bool {
     if let Ok(exe) = std::env::current_exe() {
         let lower = exe.to_string_lossy().to_ascii_lowercase();
-        if lower.contains(r"\appdata\local\programs\")
+        if lower.contains(r"\appdata\local\dcs better camera\")
+            || lower.contains(r"\appdata\local\programs\")
             || lower.contains(r"\program files\")
             || lower.contains(r"\program files (x86)\")
         {
@@ -159,10 +163,15 @@ where
         }
 
         let headers = to_wide("Accept: application/vnd.github+json\r\n");
+        let (hdr_ptr, hdr_len) = if parsed.host.eq_ignore_ascii_case("api.github.com") {
+            (headers.as_ptr(), headers.len().saturating_sub(1) as u32)
+        } else {
+            (std::ptr::null(), 0u32)
+        };
         let sent = WinHttpSendRequest(
             req,
-            headers.as_ptr(),
-            headers.len().saturating_sub(1) as u32,
+            hdr_ptr,
+            hdr_len,
             std::ptr::null(),
             0,
             0,
@@ -411,7 +420,12 @@ impl AppUpdaterService {
         let Some(ref path) = guard.downloaded_installer_path else {
             return false;
         };
-        Command::new(path).arg("/S").spawn().is_ok()
+        let cmdline = format!("timeout /T 1 /NOBREAK > NUL & \"{}\" /S /R", path.display());
+        Command::new("cmd.exe")
+            .raw_arg(format!("/C \"{cmdline}\""))
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .is_ok()
     }
 
     pub fn open_release_page(&self) {
@@ -443,15 +457,19 @@ fn fetch_latest_release(
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(320).collect::<String>());
 
-    let installer_url = json
-        .get("assets")
+    let installer_url = extract_installer_url(&json);
+
+    Ok(Some((tag, notes, installer_url)))
+}
+
+fn extract_installer_url(json: &Value) -> Option<String> {
+    json.get("assets")
         .and_then(|v| v.as_array())
         .and_then(|arr| {
             arr.iter().find_map(|asset| {
                 let name = asset.get("name")?.as_str()?;
-                if name.to_ascii_lowercase().contains("setup")
-                    && name.to_ascii_lowercase().ends_with(".exe")
-                {
+                let lower = name.to_ascii_lowercase();
+                if lower.contains("setup") && lower.ends_with(".exe") {
                     asset
                         .get("browser_download_url")?
                         .as_str()
@@ -460,7 +478,35 @@ fn fetch_latest_release(
                     None
                 }
             })
-        });
+        })
+}
 
-    Ok(Some((tag, notes, installer_url)))
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semver_comparison_and_asset_matching() {
+        assert!(is_newer_version("1.0.1", "1.0.0"));
+        assert!(is_newer_version("v1.1.0", "1.0.0"));
+        assert!(!is_newer_version("v1.0.0", "1.0.0"));
+        assert!(!is_newer_version("0.9.9", "1.0.0"));
+
+        let sample = serde_json::json!({
+            "assets": [
+                {
+                    "name": "DCS-Better-Camera-1.0.1-portable.exe",
+                    "browser_download_url": "https://example.com/portable.exe"
+                },
+                {
+                    "name": "DCS-Better-Camera-1.0.1-setup.exe",
+                    "browser_download_url": "https://example.com/setup.exe"
+                }
+            ]
+        });
+        assert_eq!(
+            extract_installer_url(&sample).as_deref(),
+            Some("https://example.com/setup.exe")
+        );
+    }
 }

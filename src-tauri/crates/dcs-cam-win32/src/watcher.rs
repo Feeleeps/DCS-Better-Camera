@@ -114,6 +114,10 @@ impl DcsWatcherService {
         }
     }
 
+    pub fn stop_for_update(&self) {
+        self.stop_running_watcher();
+    }
+
     fn stop_running_watcher(&self) {
         if let Some(pid) = self.read_pid() {
             unsafe {

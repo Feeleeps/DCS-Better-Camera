@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DCS Better Camera — User Manual</title>
+  <meta name="description" content="Complete user manual for DCS Better Camera: first-time setup, creating and organizing cockpit and external views, keybinds, settings, pilot head effects, sharing profiles, and troubleshooting." />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Fixed Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+      <a class="brand" href="#overview">
+        <img src="assets/logo.svg" alt="DCS Better Camera logo" />
+        <span>DCS Better Camera</span>
+      </a>
+      <span class="version-pill">v1.0.4</span>
+    </div>
+
+    <div class="topbar-right">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input id="search-input" type="search" placeholder="Search manual…" autocomplete="off" aria-label="Search user manual" />
+        <span class="search-hint">/</span>
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+
+      <a class="icon-btn" href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+        </svg>
+        <span class="github-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="layout">
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="User manual navigation">
+      <div class="nav-group">
+        <div class="nav-group-title">Getting Started</div>
+        <a class="nav-link" href="#overview">Overview &amp; Requirements</a>
+        <a class="nav-link" href="#installation">Downloading &amp; Installing</a>
+        <a class="nav-link" href="#setup-wizard">First-Time Setup Wizard</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Using the App</div>
+        <a class="nav-link" href="#interface">Full UI &amp; Compact Overlay</a>
+        <a class="nav-link" href="#creating-views">Creating &amp; Managing Views</a>
+        <a class="nav-link" href="#camera-modes"><span class="dot dot-sky"></span>Internal &amp; External Modes</a>
+        <a class="nav-link" href="#native-views">Built-In DCS Views &amp; Walkaround</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Controls &amp; Settings</div>
+        <a class="nav-link" href="#keybinds">Default Keybinds &amp; HOTAS</a>
+        <a class="nav-link" href="#settings">Basic &amp; Advanced Settings</a>
+        <a class="nav-link" href="#head-effects">Pilot Head Effects</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Profiles &amp; Maintenance</div>
+        <a class="nav-link" href="#sharing">Sharing &amp; Importing Profiles</a>
+        <a class="nav-link" href="#backups-uninstall">Backups, Updates &amp; Uninstall</a>
+        <a class="nav-link" href="#troubleshooting">Troubleshooting &amp; FAQ</a>
+      </div>
+    </aside>
+
+    <!-- Main Documentation Body -->
+    <main class="content">
+      <div class="content-inner">
+
+        <!-- Hero -->
+        <section class="hero" id="top">
+          <div class="hero-kicker">Official User Manual · Windows 10 &amp; 11</div>
+          <h1>DCS Better Camera</h1>
+          <p>
+            Save custom cockpit and outside camera views for every DCS World aircraft, glide smoothly between them, add realistic pilot head movement, and switch views right over the sim with <kbd>Alt+O</kbd>.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#setup-wizard">Quick Start Guide →</a>
+            <a class="btn btn-secondary" href="#creating-views">Create Your First View</a>
+            <a class="btn btn-secondary" href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest" target="_blank" rel="noopener noreferrer">Download Latest Release</a>
+          </div>
+        </section>
+
+        <!-- Overview -->
+        <section class="doc-section" id="overview">
+          <h2>Overview &amp; Requirements <a class="anchor-link" href="#overview" aria-label="Copy link to Overview">#</a></h2>
+          <p>
+            <strong>DCS Better Camera</strong> is a lightweight companion app for <strong>DCS World</strong> that automatically detects which aircraft or helicopter you are flying and loads your saved camera profile for that airframe.
+          </p>
+
+          <div class="card-grid">
+            <a class="card" href="#setup-wizard">
+              <h4><span class="badge badge-emerald">Step 1</span> Easy Setup</h4>
+              <p>Walk through the 30-second setup wizard to install the Lua hook, expand cockpit range, and back up clashing keys.</p>
+            </a>
+            <a class="card" href="#creating-views">
+              <h4><span class="badge badge-sky">Views</span> Custom Presets</h4>
+              <p>Move anywhere inside or outside your aircraft and save presets with <kbd>Alt+K</kbd>, plus smooth easing and custom hotkeys.</p>
+            </a>
+            <a class="card" href="#head-effects">
+              <h4><span class="badge badge-amber">Realism</span> Head Movement</h4>
+              <p>9 tunable pilot head effects (look-ahead, G-inertia, touchdown thump, buffet, carrier traps, recoil) for Pilot views only.</p>
+            </a>
+            <a class="card" href="#sharing">
+              <h4><span class="badge badge-sky">Share</span> Codes &amp; Files</h4>
+              <p>Share aircraft profiles using short <code>DCSBC1:</code> codes or <code>.dcs-cam.json</code> files with personal keybinds stripped by default.</p>
+            </a>
+          </div>
+
+          <h3 id="requirements">System Requirements <a class="anchor-link" href="#requirements" aria-label="Copy link to System Requirements">#</a></h3>
+          <ul>
+            <li><strong>Operating System:</strong> Windows 10 or Windows 11.</li>
+            <li><strong>DCS World Display Mode:</strong> Set <strong>Full Screen</strong> to <strong>unchecked</strong> (Borderless / Windowed) in DCS Display Settings so the <kbd>Alt+O</kbd> compact overlay can appear on top of the sim.</li>
+            <li><strong>Local UDP Ports:</strong> Ports <code>16901</code> (command TX) and <code>16902</code> (telemetry RX) on localhost are used to talk to the Lua script inside DCS.</li>
+          </ul>
+        </section>
+
+        <!-- Installation -->
+        <section class="doc-section" id="installation">
+          <h2>Downloading &amp; Installing <a class="anchor-link" href="#installation" aria-label="Copy link to Downloading and Installing">#</a></h2>
+          <ol>
+            <li>Open the <a href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases page</a>.</li>
+            <li>Choose either:
+              <ul>
+                <li><strong><code>DCS-Better-Camera-Setup-1.0.4.exe</code></strong> (Recommended) — installs for your user account and supports in-app automatic updates.</li>
+                <li><strong>Portable <code>.exe</code></strong> — standalone executable you can place anywhere (update notifications link you back to GitHub Releases).</li>
+              </ul>
+            </li>
+            <li>Run the installer and launch <strong>DCS Better Camera</strong>.</li>
+          </ol>
+
+          <div class="callout callout-info">
+            <div class="callout-title">Windows SmartScreen Notice</div>
+            <p>Because the app isn’t code-signed yet, Windows SmartScreen may show a warning on first launch. Click <strong>More info → Run anyway</strong> to proceed.</p>
+          </div>
+        </section>
+
+        <!-- First-Time Setup Wizard -->
+        <section class="doc-section" id="setup-wizard">
+          <h2>First-Time Setup Wizard <a class="anchor-link" href="#setup-wizard" aria-label="Copy link to First-Time Setup Wizard">#</a></h2>
+          <p>
+            The first time you open DCS Better Camera, a 4-step setup wizard walks you through connecting to DCS World. You can re-run it anytime from <strong>Setup → Run setup wizard</strong>.
+          </p>
+
+          <div class="steps">
+            <div class="step">
+              <div class="step-num">1</div>
+              <div class="step-body">
+                <h4>DCS folder</h4>
+                <p>
+                  Confirm your auto-detected <code>Saved Games\DCS</code> folder. If it isn’t listed automatically, click <strong>Browse</strong> to select it manually, or click the refresh button to re-scan.
+                </p>
+                <p><em>Status dot:</em> Green = <strong>Installed</strong>, Amber = <strong>Update available</strong>, Gray = <strong>Not installed</strong>.</p>
+              </div>
+            </div>
+
+            <div class="step">
+              <div class="step-num">2</div>
+              <div class="step-body">
+                <h4>Scripts and range</h4>
+                <ul>
+                  <li><strong>Install DCS camera hook and export script (Required):</strong> Click <strong>Install</strong> to add the Lua hook and export script. Existing <code>Export.lua</code> entries (such as Tacview or SRS) are safely preserved and backed up first.</li>
+                  <li><strong>Expand cockpit movement range (Optional):</strong> Click <strong>Expand</strong> to widen movement limits in <code>Config\View\View.lua</code> (with automatic backup) so internal cameras can reach across wide cockpits like the C-130J cargo hold or co-pilot seats.</li>
+                  <li><strong>Unbind clashing DCS camera keys (Optional):</strong> Click <strong>Unbind keys</strong> to back up and clear default DCS numpad/mouse camera keys so they don’t fight Better Camera. You can restore them anytime without losing non-camera keybinds you added later.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="step">
+              <div class="step-num">3</div>
+              <div class="step-body">
+                <h4>Camera views (Optional)</h4>
+                <p>
+                  Every aircraft starts with <strong>starter views</strong> ready to go. On this step you can also import your existing DCS cockpit views with <strong>Import DCS SnapViews.lua</strong> or load a friend’s setup using <strong>Import shared profile or code</strong> (<code>.dcs-cam.json</code> or <code>DCSBC1:</code>).
+                </p>
+              </div>
+            </div>
+
+            <div class="step">
+              <div class="step-num">4</div>
+              <div class="step-body">
+                <h4>Controls and startup</h4>
+                <p>Review your core hotkeys and choose how the app starts in the future:</p>
+                <ul>
+                  <li><strong>Start in system tray (default):</strong> Runs quietly in the background. Press <kbd>Alt+O</kbd> in DCS to fade in the compact overlay, or open the Full UI from the tray icon.</li>
+                  <li><strong>Open full UI in taskbar:</strong> Opens the full camera editor window in the Windows taskbar on startup.</li>
+                  <li><strong>Auto-launch in system tray when DCS starts:</strong> Enables a lightweight background watcher at Windows sign-in so Better Camera stays closed between flights and launches automatically when <code>DCS.exe</code> opens.</li>
+                </ul>
+                <p>Click <strong>Finish and hide to tray</strong> or <strong>Finish and open compact/full UI</strong> to complete setup.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout-warn">
+            <div class="callout-title">Restart DCS World After Setup</div>
+            <p>If DCS World was already running while installing scripts, expanding cockpit range, or unbinding keys, <strong>restart DCS once</strong> so the new Lua files and input configs load.</p>
+          </div>
+        </section>
+
+        <!-- Interface -->
+        <section class="doc-section" id="interface">
+          <h2>Full UI &amp; Compact Overlay <a class="anchor-link" href="#interface" aria-label="Copy link to Full UI and Compact Overlay">#</a></h2>
+
+          <h3 id="full-ui">Full Editor Window <a class="anchor-link" href="#full-ui" aria-label="Copy link to Full Editor Window">#</a></h3>
+          <p>The top title bar gives you instant access to every part of the app:</p>
+          <ul>
+            <li><strong>Navigation Tabs:</strong> <strong>Cameras</strong>, <strong>Keybinds</strong>, <strong>Settings</strong>, and <strong>Setup</strong>.</li>
+            <li><strong>Aircraft Selector:</strong> Shows the currently active aircraft profile. When DCS is connected, Better Camera switches automatically to match your current airframe.</li>
+            <li><strong>TrackIR / Locked Toggle:</strong> Quickly pause Better Camera to hand camera control back to TrackIR or head tracking (also bound to <kbd>Alt+T</kbd>).</li>
+            <li><strong>Update Pill:</strong> Appears automatically in the title bar when a newer release is available.</li>
+            <li><strong>Compact / Full Button:</strong> Switch between the full editor and the compact in-sim overlay.</li>
+            <li><strong>Always on Top Pin:</strong> Keep the app window pinned above other windows when adjusting cameras.</li>
+          </ul>
+
+          <h3 id="compact-overlay">Compact In-Sim Overlay (<kbd>Alt+O</kbd>) <a class="anchor-link" href="#compact-overlay" aria-label="Copy link to Compact In-Sim Overlay">#</a></h3>
+          <p>
+            Press <kbd>Alt+O</kbd> inside DCS (in Borderless/Windowed mode) to smoothly show or hide the compact view switcher without taking flight controls away from your plane.
+          </p>
+          <ul>
+            <li><strong>Quick Actions Row:</strong> <strong>Save view</strong>, <strong>Static</strong> (temp world cam), <strong>Overwrite</strong> (update active preset), <strong>Reset</strong> (return to active view), and <strong>TrackIR / Locked</strong> toggle.</li>
+            <li><strong>Filter Pills:</strong> Filter by <strong>All</strong>, <strong>Internal</strong>, or <strong>External</strong> (with view counts).</li>
+            <li><strong>Built-in DCS Views:</strong> Jump straight to Fly-By, Nearest AC, Weapon, Ground, Ship, Theater Map, or <strong>Pause / DCS</strong>.</li>
+            <li><strong>View List:</strong> Click any preset to transition smoothly to it. Each card shows its view style and assigned hotkey.</li>
+            <li><strong>Open full editor:</strong> Footer button that expands back to the full tabbed UI.</li>
+          </ul>
+        </section>
+
+        <!-- Creating & Managing Views -->
+        <section class="doc-section" id="creating-views">
+          <h2>Creating &amp; Managing Views <a class="anchor-link" href="#creating-views" aria-label="Copy link to Creating and Managing Views">#</a></h2>
+          <p>
+            Open the <strong>Cameras</strong> tab to manage views for the active aircraft. Presets are grouped into two columns: <span class="badge badge-sky">Internal</span> (cockpit) and <span class="badge badge-amber">External</span> (outside).
+          </p>
+
+          <h3 id="new-view">How to Create a New View <a class="anchor-link" href="#new-view" aria-label="Copy link to How to Create a New View">#</a></h3>
+          <p>There are three ways to add a view:</p>
+          <ol>
+            <li>
+              <strong>Save directly from DCS (fastest):</strong>
+              Fly or sit in the cockpit, move the camera where you want using <kbd>Alt+W/S/A/D/E/Q</kbd>, hold <kbd>Right Mouse</kbd> to look around, and scroll to zoom. Then click <strong>Save current view</strong> (or press <kbd>Alt+K</kbd>).
+            </li>
+            <li>
+              <strong>Create a blank view manually:</strong>
+              Click the <strong><code>⋯</code></strong> (More view actions) button in the Cameras toolbar and select <strong>Create blank view</strong>. A new preset is created using the current filter mode (Internal or External) and your default transition settings.
+            </li>
+            <li>
+              <strong>Load starter views or DCS Snap Views:</strong>
+              Click <strong><code>⋯</code> → Add starter views</strong> to add the built-in pack (Pilot Default, HUD Close-Up, Left Console, Right Console, Tail Chase, Right Wingtip, Belly / Gear Cam, Orbit Showcase), or click <strong>Import snap views</strong> to pull in your saved entries from <code>SnapViews.lua</code>.
+            </li>
+          </ol>
+
+          <div class="callout callout-tip">
+            <div class="callout-title">Smart Snap View Import</div>
+            <p>
+              When importing DCS Snap Views, Better Camera automatically classifies names containing words like <em>console, panel, overhead, pedestal, MFD, DDI, CDU, radio, switch, throttle, UFC,</em> or <em>instrument</em> as steady <strong>Fixed panel</strong> views, while pilot/HUD views become <strong>Pilot head</strong> views.
+            </p>
+          </div>
+
+          <h3 id="editing-views">Renaming, Reordering, Updating &amp; Deleting <a class="anchor-link" href="#editing-views" aria-label="Copy link to Renaming, Reordering, Updating and Deleting">#</a></h3>
+          <ul>
+            <li><strong>Activate a view:</strong> Click any preset card (or press its hotkey) to glide to it. A green dot indicates the currently live view.</li>
+            <li><strong>Rename inline:</strong> <strong>Double-click</strong> a view’s name on its card, type the new name, and press <kbd>Enter</kbd> (or edit it at the top of the right-hand inspector).</li>
+            <li><strong>Reorder views:</strong> Drag and drop any card by its grip handle inside the Internal or External column. The order controls your Next/Prev cycling sequence.</li>
+            <li><strong>Overwrite from live view:</strong> Move your camera inside DCS to tweak an existing angle, select the preset, and click <strong>Overwrite from live view</strong> (or <strong>Overwrite</strong> in Compact UI).</li>
+            <li><strong>Duplicate or Delete:</strong> Use the <strong>Copy</strong> icon in the inspector to duplicate a view, or hover a preset card and click the <strong>Trash</strong> icon to delete it.</li>
+            <li><strong>Collapse the inspector:</strong> Click the collapse icon next to <em>View settings</em> to fold the right-hand panel into a slim icon rail for more space.</li>
+          </ul>
+
+          <h3 id="inspector-options">View Inspector Settings <a class="anchor-link" href="#inspector-options" aria-label="Copy link to View Inspector Settings">#</a></h3>
+          <p>Select any preset to customize it in the right-hand <strong>View settings</strong> panel:</p>
+          <ul>
+            <li><strong>Mode:</strong> Switch between <strong>Internal</strong> (Pilot head / Fixed panel) and <strong>External</strong> (Rigid / Horizon / Orbit / Free).</li>
+            <li><strong>View hotkey:</strong> Assign one or more keyboard, mouse, or HOTAS bindings directly to this view.</li>
+            <li><strong>Zoom level (FOV):</strong> Adjust field of view between your configured min and max FOV (default <code>20°</code>–<code>140°</code>).</li>
+            <li><strong>Position &amp; angles (collapsible):</strong> Fine-tune 6DOF coordinates with a live schematic preview:
+              <ul>
+                <li>Standard views: <strong>Forward (X)</strong>, <strong>Vertical (Y)</strong>, <strong>Lateral (Z)</strong>, <strong>Yaw</strong> (<code>−180°</code> to <code>180°</code>), <strong>Pitch</strong> (<code>−89°</code> to <code>89°</code>), and <strong>Roll</strong> (<code>−180°</code> to <code>180°</code>).</li>
+                <li>Free world-static views: <strong>World north (X)</strong>, <strong>World altitude (Y)</strong>, and <strong>World east (Z)</strong> with numeric input and quick <code>−10</code>, <code>−1</code>, <code>+1</code>, <code>+10</code> meter nudge buttons.</li>
+              </ul>
+            </li>
+            <li><strong>Transition &amp; cycling (collapsible):</strong>
+              <ul>
+                <li><strong>Transition speed:</strong> <code>0 ms</code> (instant cut) up to <code>3000 ms</code> (slow glide). Default for new views is <code>350 ms</code>.</li>
+                <li><strong>Easing:</strong> Choose <strong>Linear</strong>, <strong>Ease in / out</strong> (default), or <strong>Smooth damp</strong>.</li>
+                <li><strong>Release to TrackIR on arrival:</strong> Automatically hands control back to TrackIR once the camera reaches the preset.</li>
+                <li><strong>Include in Next/Prev cycle:</strong> Uncheck to hide a preset from your <kbd>Alt+]</kbd>/<kbd>Alt+[</kbd> cycle keys while keeping its direct hotkey active.</li>
+              </ul>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Camera Modes -->
+        <section class="doc-section" id="camera-modes">
+          <h2>Internal &amp; External Camera Modes <a class="anchor-link" href="#camera-modes" aria-label="Copy link to Internal and External Camera Modes">#</a></h2>
+
+          <h3 id="internal-styles"><span class="badge badge-sky">Internal</span> Cockpit View Styles <a class="anchor-link" href="#internal-styles" aria-label="Copy link to Cockpit View Styles">#</a></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Style</th>
+                  <th>Behavior</th>
+                  <th>Best For</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Pilot head</td>
+                  <td>Applies realistic <a href="#head-effects">Pilot head effects</a> such as look-ahead, G-inertia, touchdown thump, rumble, buffet, and recoil. Your saved position is never modified.</td>
+                  <td>Default flying view, HUD view, over-the-shoulder look</td>
+                </tr>
+                <tr>
+                  <td>Fixed panel</td>
+                  <td>Completely steady with zero head movement, shake, or drift.</td>
+                  <td>Clicking switches, MFDs, overhead panels, consoles, CDU/UFC</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="external-modes"><span class="badge badge-amber">External</span> Outside Attach Modes <a class="anchor-link" href="#external-modes" aria-label="Copy link to Outside Attach Modes">#</a></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mode</th>
+                  <th>Behavior</th>
+                  <th>Best For</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Rigid</td>
+                  <td>Locked to the airframe’s pitch, bank, and heading.</td>
+                  <td>Wingtip mounts, tail cams, belly/gear cams, refueling shots</td>
+                </tr>
+                <tr>
+                  <td>Horizon</td>
+                  <td>Follows aircraft heading while staying level with the horizon.</td>
+                  <td>Smooth tail-chase and cinematic formation views</td>
+                </tr>
+                <tr>
+                  <td>Orbit</td>
+                  <td>Circles around the aircraft while keeping it centered in frame.</td>
+                  <td>Airframe showcases and external inspection</td>
+                </tr>
+                <tr>
+                  <td>Free</td>
+                  <td>Independent world-space drone camera pinned in world coordinates; does not move with the aircraft.</td>
+                  <td>Static ground angles, fly-by spots, airfield scenery shots</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="temp-static-cam">Temp Static Camera <a class="anchor-link" href="#temp-static-cam" aria-label="Copy link to Temp Static Camera">#</a></h3>
+          <p>
+            Click <strong>Temp static cam</strong> (or <strong>Static</strong> in the Compact overlay, or bind the <em>Temp Static Camera</em> action under Keybinds) to instantly drop a session-only world camera positioned above and behind your tail. It does <strong>not</strong> clutter your saved preset list. Click any preset or press <kbd>Alt+R</kbd> to jump back.
+          </p>
+        </section>
+
+        <!-- Built-in DCS Views -->
+        <section class="doc-section" id="native-views">
+          <h2>Built-In DCS Views &amp; Walkaround <a class="anchor-link" href="#native-views" aria-label="Copy link to Built-In DCS Views">#</a></h2>
+          <p>
+            Along the Cameras toolbar (and Compact overlay), you can jump straight to DCS’s built-in camera views. Selecting one pauses Better Camera’s override until you click a preset again:
+          </p>
+          <ul>
+            <li><strong>Fly-By</strong> (<kbd>F3</kbd>)</li>
+            <li><strong>Nearest AC</strong> (<kbd>F5</kbd>)</li>
+            <li><strong>Weapon</strong> (<kbd>F6</kbd>)</li>
+            <li><strong>Ground</strong> (<kbd>F7</kbd>)</li>
+            <li><strong>Ship</strong> (<kbd>F9</kbd>)</li>
+            <li><strong>Theater Map</strong> (<kbd>F10</kbd>)</li>
+            <li><strong>Pause for DCS / Walkaround:</strong> Releases camera control to DCS natively—useful for C-130J walkaround and crew seats (keys <kbd>3</kbd>–<kbd>5</kbd>). Click again to resume Better Camera.</li>
+          </ul>
+          <p>
+            When <strong>Auto-pause for C-130J walkaround and crew seats (3–5)</strong> is enabled in Settings, pressing keys <kbd>3</kbd>–<kbd>5</kbd> in a C-130J automatically pauses Better Camera, and pressing <kbd>1</kbd> or clicking a preset resumes it.
+          </p>
+        </section>
+
+        <!-- Keybinds -->
+        <section class="doc-section" id="keybinds">
+          <h2>Default Keybinds &amp; HOTAS <a class="anchor-link" href="#keybinds" aria-label="Copy link to Default Keybinds and HOTAS">#</a></h2>
+          <p>
+            Every action and view preset can be bound in the <strong>Keybinds</strong> tab under <strong>Camera controls</strong> or <strong>View hotkeys</strong>. You can bind <strong>keyboard shortcuts</strong>, <strong>mouse buttons</strong> (Middle, Right, X1, X2), and <strong>HOTAS / joystick buttons or POV hats</strong>—and assign multiple bindings to the same action or view.
+          </p>
+
+          <div class="filter-pills" role="tablist" aria-label="Filter keybinds by category">
+            <button class="filter-pill active" data-kb-filter="all" type="button">All</button>
+            <button class="filter-pill" data-kb-filter="translation" type="button">Movement</button>
+            <button class="filter-pill" data-kb-filter="orientation" type="button">Look &amp; Zoom</button>
+            <button class="filter-pill" data-kb-filter="modifiers" type="button">Mouse &amp; Speed</button>
+            <button class="filter-pill" data-kb-filter="system" type="button">Views &amp; Window</button>
+          </div>
+
+          <div class="table-wrap">
+            <table id="keybinds-table">
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Default Binding</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-kb-cat="translation"><td>Move Forward</td><td><kbd>Alt+W</kbd></td><td>Move forward along the view direction</td></tr>
+                <tr data-kb-cat="translation"><td>Move Backward</td><td><kbd>Alt+S</kbd></td><td>Move backward along the view direction</td></tr>
+                <tr data-kb-cat="translation"><td>Move Left</td><td><kbd>Alt+A</kbd></td><td>Slide left relative to the camera</td></tr>
+                <tr data-kb-cat="translation"><td>Move Right</td><td><kbd>Alt+D</kbd></td><td>Slide right relative to the camera</td></tr>
+                <tr data-kb-cat="translation"><td>Move Up</td><td><kbd>Alt+E</kbd></td><td>Move upward</td></tr>
+                <tr data-kb-cat="translation"><td>Move Down</td><td><kbd>Alt+Q</kbd></td><td>Move downward</td></tr>
+
+                <tr data-kb-cat="orientation"><td>Look Left / Right</td><td><kbd>Alt+Left</kbd> / <kbd>Alt+Right</kbd></td><td>Pan camera left or right</td></tr>
+                <tr data-kb-cat="orientation"><td>Look Up / Down</td><td><kbd>Alt+Up</kbd> / <kbd>Alt+Down</kbd></td><td>Tilt camera upward or downward</td></tr>
+                <tr data-kb-cat="orientation"><td>Roll Left / Right</td><td><kbd>Alt+Z</kbd> / <kbd>Alt+X</kbd></td><td>Tilt horizon counter-clockwise or clockwise</td></tr>
+                <tr data-kb-cat="orientation"><td>Zoom In / Out</td><td><kbd>Alt+=</kbd> / <kbd>Alt+-</kbd></td><td>Adjust zoom level (FOV)</td></tr>
+
+                <tr data-kb-cat="modifiers"><td>Hold to Mouse-Look</td><td><kbd>Right Mouse</kbd></td><td>Hold and drag to look around; quick right-clicks still operate cockpit switches</td></tr>
+                <tr data-kb-cat="modifiers"><td>Pause Scroll Zoom (Hold)</td><td><em>Unbound</em></td><td>Hold while scrolling to turn cockpit knobs without zooming the camera</td></tr>
+                <tr data-kb-cat="modifiers"><td>Hold for Fast Speed</td><td><kbd>Shift</kbd></td><td>Hold to move faster (default <code>3.5x</code>)</td></tr>
+                <tr data-kb-cat="modifiers"><td>Hold for Fine Speed</td><td><kbd>Ctrl</kbd></td><td>Hold for slow, precise adjustments (default <code>0.25x</code>)</td></tr>
+                <tr data-kb-cat="modifiers"><td>Increase / Decrease Move Speed</td><td><em>Unbound</em></td><td>Step base camera movement speed up or down</td></tr>
+
+                <tr data-kb-cat="system"><td>Show / Hide Window</td><td><kbd>Alt+O</kbd></td><td>Fade the compact overlay in or out inside DCS</td></tr>
+                <tr data-kb-cat="system"><td>Save Current View</td><td><kbd>Alt+K</kbd></td><td>Save where you are looking as a new preset</td></tr>
+                <tr data-kb-cat="system"><td>Return to Active View</td><td><kbd>Alt+R</kbd></td><td>Smoothly reset camera back to the active preset</td></tr>
+                <tr data-kb-cat="system"><td>Toggle TrackIR Hand-off</td><td><kbd>Alt+T</kbd></td><td>Pause or resume TrackIR head tracking</td></tr>
+                <tr data-kb-cat="system"><td>Next / Prev Internal View</td><td><kbd>Alt+]</kbd> / <kbd>Alt+[</kbd></td><td>Cycle through cockpit views included in cycle</td></tr>
+                <tr data-kb-cat="system"><td>Next / Prev External View</td><td><kbd>Alt+Shift+]</kbd> / <kbd>Alt+Shift+[</kbd></td><td>Cycle through outside views included in cycle</td></tr>
+                <tr data-kb-cat="system"><td>Temp Static Camera</td><td><em>Unbound</em></td><td>Drop a temporary static world camera behind your aircraft</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="conflicts">Binding Conflicts &amp; DCS Key Clashes <a class="anchor-link" href="#conflicts" aria-label="Copy link to Binding Conflicts and DCS Key Clashes">#</a></h3>
+          <p>
+            Better Camera automatically checks for two kinds of conflicts:
+          </p>
+          <ul>
+            <li><strong>Internal conflicts:</strong> When two Better Camera actions or presets share the same binding, a warning banner lists both targets so you can reassign one.</li>
+            <li><strong>DCS key clashes:</strong> Keys that also match DCS’s own bindings are highlighted in amber with a tooltip showing the conflicting DCS action. Go to <strong>Setup → Unbind conflicting DCS camera keys</strong> to back up and clear them in one click.</li>
+          </ul>
+        </section>
+
+        <!-- Settings -->
+        <section class="doc-section" id="settings">
+          <h2>Basic &amp; Advanced Settings <a class="anchor-link" href="#settings" aria-label="Copy link to Basic and Advanced Settings">#</a></h2>
+          <p>
+            All global preferences live in the <strong>Settings</strong> tab. By default, sliders show friendly labels (like <em>Balanced</em> or <em>Realistic</em>). Toggle <strong>Show exact numbers (m/s, °, ms)</strong> if you prefer precise numeric readouts.
+          </p>
+
+          <h3 id="setting-speed">Camera Speed and Smoothing <a class="anchor-link" href="#setting-speed" aria-label="Copy link to Camera Speed and Smoothing">#</a></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Setting</th>
+                  <th>Default</th>
+                  <th>Range</th>
+                  <th>What It Controls</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Move speed</td><td><code>2.5 m/s</code></td><td><code>0.2</code> – <code>6 m/s</code></td><td>Base speed when translating with movement keys</td></tr>
+                <tr><td>Look / roll speed</td><td><code>65 °/s</code></td><td><code>10</code> – <code>120 °/s</code></td><td>Base speed for pan, tilt, and roll keys</td></tr>
+                <tr><td>Zoom speed</td><td><code>40 °/s</code></td><td><code>5</code> – <code>80 °/s</code></td><td>Speed of zoom in/out keys</td></tr>
+                <tr><td>Fast speed multiplier</td><td><code>3.5x</code></td><td><code>1.5x</code> – <code>5x</code></td><td>Multiplier while holding Fast speed (<kbd>Shift</kbd>)</td></tr>
+                <tr><td>Fine speed multiplier</td><td><code>0.25x</code></td><td><code>0.05x</code> – <code>0.8x</code></td><td>Multiplier while holding Fine speed (<kbd>Ctrl</kbd>)</td></tr>
+                <tr><td>Movement smoothing</td><td><code>0.14 s</code></td><td><code>0.01</code> – <code>0.5 s</code></td><td>Camera inertia from instant/snappy to smooth/floaty</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="setting-mouse">Mouse and Scroll Wheel <a class="anchor-link" href="#setting-mouse" aria-label="Copy link to Mouse and Scroll Wheel">#</a></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Setting</th>
+                  <th>Default</th>
+                  <th>What It Controls</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Mouse sensitivity</td><td><code>0.22</code> (range <code>0.05</code>–<code>0.6</code>)</td><td>Look speed while holding the Mouse-Look button</td></tr>
+                <tr><td>Cockpit switch click guard</td><td><code>8 px</code> (range <code>0</code>–<code>25 px</code>)</td><td>Ignores tiny mouse jitter when right-clicking cockpit switches (<code>0</code> = off)</td></tr>
+                <tr><td>Invert mouse X / Y</td><td>Off</td><td>Reverse horizontal or vertical mouse-look direction</td></tr>
+                <tr><td>Invert zoom scroll</td><td>Off</td><td>Reverse scroll wheel zoom direction</td></tr>
+                <tr><td>Scroll wheel always zooms</td><td>On</td><td>When <strong>On</strong>, hold your <em>Pause Scroll Zoom</em> key to scroll cockpit knobs. When <strong>Off</strong>, hold your <em>Mouse-Look</em> button while scrolling to zoom.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="setting-insim">In-Sim Behavior <a class="anchor-link" href="#setting-insim" aria-label="Copy link to In-Sim Behavior">#</a></h3>
+          <ul>
+            <li><strong>Only control camera when DCS window is focused</strong> (On): Prevents camera hotkeys from firing while typing in Discord, browsers, or other apps.</li>
+            <li><strong>Auto-pause for C-130J walkaround and crew seats (3–5)</strong> (On): Hands camera control back to DCS on keys <kbd>3</kbd>–<kbd>5</kbd> in C-130J and resumes on key <kbd>1</kbd> or preset selection.</li>
+            <li><strong>Block bound Better Camera keys from also triggering DCS</strong> (On): Suppresses bound keys from reaching DCS so both apps don’t react at the same time.</li>
+            <li><strong>Auto-hide DCS bottom info bar in external views</strong> (On): Automatically toggles off DCS’s status bar once per flight when switching to an external view.</li>
+          </ul>
+
+          <h3 id="setting-window">App Window, Startup &amp; DCS Auto-Launch <a class="anchor-link" href="#setting-window" aria-label="Copy link to App Window, Startup and DCS Auto-Launch">#</a></h3>
+          <ul>
+            <li><strong>Show exact numbers (m/s, °, ms)</strong> (Off): Switch sliders and inspector readouts between friendly words and raw numeric units.</li>
+            <li><strong>Compact in-sim overlay mode</strong> (On): Shrinks the window to quick view switching, saving, and reset controls.</li>
+            <li><strong>When app opens normally:</strong> Choose <strong>System tray (default)</strong>, <strong>Full window</strong>, or <strong>Compact overlay</strong>.</li>
+            <li><strong>DCS idle watcher (auto-open into tray when DCS launches)</strong> (On): Registers a lightweight Windows sign-in watcher so Better Camera launches in the tray whenever <code>DCS.exe</code> opens.</li>
+            <li><strong>Auto-close app when DCS exits</strong> (Off): Cleanly quits DCS Better Camera 5 seconds after <code>DCS.exe</code> closes.</li>
+            <li><strong>Check for updates on launch</strong> (On): Checks GitHub Releases in the background.</li>
+            <li><strong>HOTAS and controllers:</strong> Displays all currently detected joysticks and throttles with their device numbers.</li>
+          </ul>
+        </section>
+
+        <!-- Pilot Head Effects -->
+        <section class="doc-section" id="head-effects">
+          <h2>Pilot Head Effects <a class="anchor-link" href="#head-effects" aria-label="Copy link to Pilot Head Effects">#</a></h2>
+          <p>
+            Pilot head effects add subtle physical motion to <span class="badge badge-sky">Pilot head</span> cockpit views without ever changing your saved camera position. <strong>Fixed panel</strong> views and external views stay completely steady.
+          </p>
+          <p>
+            Each slider ranges from <strong>0% (Off)</strong> to <strong>150% (Strong)</strong>. Use the master <strong>Enabled</strong> toggle to turn all effects on/off at once, or click <strong>Reset</strong> to return to realistic defaults.
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Effect</th>
+                  <th>Default</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Turn look-ahead</td><td><code>65%</code></td><td>Subtle head anticipation into turns and pitch changes</td></tr>
+                <tr><td>G-force head inertia</td><td><code>55%</code></td><td>Seat compression and thrust/lateral head lag under Gs</td></tr>
+                <tr><td>Touchdown shake</td><td><code>70%</code></td><td>Damped gear impact thump on landing</td></tr>
+                <tr><td>Ground roll and taxi rumble</td><td><code>50%</code></td><td>Gentle runway surface vibration scaled by speed</td></tr>
+                <tr><td>Stall, high-G and transonic buffet</td><td><code>45%</code></td><td>High AoA, G-load, and Mach 0.99 shockwave shudder</td></tr>
+                <tr><td>Engine and afterburner hum</td><td><code>45%</code></td><td>Subtle RPM and afterburner mechanical resonance</td></tr>
+                <tr><td>Speedbrake, flaps and gear rumble</td><td><code>50%</code></td><td>Airflow vibration when drag devices extend at speed</td></tr>
+                <tr><td>Catapult and arresting wire snap</td><td><code>75%</code></td><td>Headrest and harness impulse on carrier launch and recovery</td></tr>
+                <tr><td>Gun recoil and ordnance release</td><td><code>60%</code></td><td>Brief cannon rattle and weapon drop thump</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Sharing -->
+        <section class="doc-section" id="sharing">
+          <h2>Sharing &amp; Importing Profiles <a class="anchor-link" href="#sharing" aria-label="Copy link to Sharing and Importing Profiles">#</a></h2>
+          <p>
+            Click <strong>Share</strong> in the <strong>Cameras</strong> toolbar to open the Share &amp; Import dialog.
+          </p>
+
+          <h3 id="exporting">Exporting / Sharing a Profile <a class="anchor-link" href="#exporting" aria-label="Copy link to Exporting a Profile">#</a></h3>
+          <ul>
+            <li>Optionally enter an <strong>Author</strong> (callsign) and a short <strong>Note</strong> describing the setup.</li>
+            <li>Personal keybinds are <strong>excluded by default</strong> so recipients keep their own controls. Check the include-bindings option only if you want to share hotkeys too.</li>
+            <li>Copy a compact <strong><code>DCSBC1:...</code></strong> share code to paste into Discord or forums, or save a <strong><code>.dcs-cam.json</code></strong> file.</li>
+          </ul>
+
+          <h3 id="importing">Importing a Profile <a class="anchor-link" href="#importing" aria-label="Copy link to Importing a Profile">#</a></h3>
+          <ol>
+            <li>Open the <strong>Import views</strong> tab and pick a <code>.dcs-cam.json</code> file, click paste from clipboard, or paste a <code>DCSBC1:...</code> code directly.</li>
+            <li>Review the preview showing the aircraft, view counts, author/note, and view names.</li>
+            <li>Choose the <strong>target aircraft</strong> (the original aircraft in the file or your currently active aircraft).</li>
+            <li>Pick an import strategy:
+              <ul>
+                <li><strong>Merge views (default):</strong> Keeps your existing views, adds new ones, and updates matching names.</li>
+                <li><strong>Replace profile:</strong> Replaces all views in the target aircraft with the imported profile.</li>
+              </ul>
+            </li>
+            <li>Click <strong>Import</strong>.</li>
+          </ol>
+        </section>
+
+        <!-- Backups & Uninstall -->
+        <section class="doc-section" id="backups-uninstall">
+          <h2>Backups, Updates &amp; Clean Uninstall <a class="anchor-link" href="#backups-uninstall" aria-label="Copy link to Backups, Updates and Clean Uninstall">#</a></h2>
+
+          <h3 id="data-location">Where Your Data Is Stored <a class="anchor-link" href="#data-location" aria-label="Copy link to Where Your Data Is Stored">#</a></h3>
+          <p>Your saved views, keybinds, and settings live in <code>%APPDATA%\dcs-better-camera\</code>:</p>
+          <ul>
+            <li><code>profiles.json</code> — All aircraft camera profiles and presets.</li>
+            <li><code>keybinds.json</code> — Your global camera manipulation bindings.</li>
+            <li><code>settings.json</code> — App settings, startup preferences, and head effect sliders.</li>
+          </ul>
+
+          <h3 id="uninstall">Automatic DCS Backups &amp; Clean Removal <a class="anchor-link" href="#uninstall" aria-label="Copy link to Automatic DCS Backups and Clean Removal">#</a></h3>
+          <p>
+            Before modifying any DCS file (<code>Export.lua</code>, <code>Config\View\View.lua</code>, or input files under <code>Config\Input\</code>), Better Camera saves an automatic backup.
+          </p>
+          <ul>
+            <li><strong>Restore backed-up DCS keys:</strong> Restores original camera keys while keeping any non-camera keybinds you added since.</li>
+            <li><strong>Restore cockpit range:</strong> Restores your original <code>View.lua</code> limits.</li>
+            <li><strong>Uninstall (trash icon on Setup page):</strong> Cleanly removes Better Camera from <code>Export.lua</code> without touching other mods (like Tacview or SRS), deletes its script files, and restores backed-up files.</li>
+          </ul>
+
+          <h3 id="diagnostics">Diagnostics &amp; Custom Ports <a class="anchor-link" href="#diagnostics" aria-label="Copy link to Diagnostics and Custom Ports">#</a></h3>
+          <p>
+            On the <strong>Setup</strong> tab, expand <strong>Advanced and diagnostics</strong> to inspect the active data source, detected aircraft name, current camera mode, UDP packet count, or change the <strong>Command TX port</strong> (default <code>16901</code>) and <strong>Telemetry RX port</strong> (default <code>16902</code>).
+          </p>
+        </section>
+
+        <!-- Troubleshooting & FAQ -->
+        <section class="doc-section" id="troubleshooting">
+          <h2>Troubleshooting &amp; FAQ <a class="anchor-link" href="#troubleshooting" aria-label="Copy link to Troubleshooting and FAQ">#</a></h2>
+
+          <details class="faq" open>
+            <summary>The Alt+O overlay doesn’t appear over DCS World</summary>
+            <div class="faq-body">
+              <p>Open DCS World <strong>Settings → System</strong> and make sure <strong>Full screen</strong> is <strong>unchecked</strong> (use Borderless or Windowed mode). Windows cannot render an overlay window on top of exclusive full-screen mode.</p>
+            </div>
+          </details>
+
+          <details class="faq">
+            <summary>The camera doesn’t move or shows 0 packets in Diagnostics</summary>
+            <div class="faq-body">
+              <ul>
+                <li>Open the <strong>Setup</strong> tab and confirm your DCS Saved Games folder shows a green <strong>Installed</strong> status.</li>
+                <li>If you just installed or updated the scripts while DCS was running, <strong>restart DCS World</strong>.</li>
+                <li>Make sure nothing (such as Windows Firewall or another app) is blocking local UDP ports <code>16901</code> and <code>16902</code>.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="faq">
+            <summary>Hotkeys stop working when DCS is focused</summary>
+            <div class="faq-body">
+              <p>If DCS World is running as <strong>Administrator</strong>, Windows blocks global keyboard/mouse hooks from non-elevated apps. Run DCS Better Camera as Administrator as well (or check the red warning banner on the <strong>Keybinds</strong> tab).</p>
+            </div>
+          </details>
+
+          <details class="faq">
+            <summary>Better Camera fights with DCS’s default camera keys</summary>
+            <div class="faq-body">
+              <p>Go to <strong>Setup → Unbind conflicting DCS camera keys</strong> (with automatic backup) and restart DCS. Also make sure <strong>Block bound Better Camera keys from also triggering DCS</strong> is enabled under <strong>Settings → In-sim behavior</strong>.</p>
+            </div>
+          </details>
+
+          <details class="faq">
+            <summary>The camera hits an invisible wall in large cockpits (like the C-130J)</summary>
+            <div class="faq-body">
+              <p>Go to <strong>Setup → Expand cockpit range</strong> and restart DCS World. This safely widens the movement bounds in <code>Saved Games\DCS\Config\View\View.lua</code> with an automatic backup.</p>
+            </div>
+          </details>
+
+          <details class="faq">
+            <summary>Scrolling zooms the camera when I try to turn cockpit knobs</summary>
+            <div class="faq-body">
+              <p>You have two easy options under <strong>Settings → Mouse and scroll wheel</strong> and <strong>Keybinds</strong>:</p>
+              <ul>
+                <li>Bind a <strong>Pause Scroll Zoom (Hold)</strong> key and hold it while turning knobs, <em>or</em></li>
+                <li>Uncheck <strong>Scroll wheel always zooms</strong> so scrolling only zooms while you hold your <em>Mouse-Look</em> button (<kbd>Right Mouse</kbd>).</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="faq">
+            <summary>How do I use Better Camera alongside TrackIR or head tracking?</summary>
+            <div class="faq-body">
+              <p>Press <kbd>Alt+T</kbd> (or click the <strong>Locked / TrackIR</strong> button in the title bar or Compact overlay) to temporarily hand control back to TrackIR. You can also enable <strong>Release to TrackIR on arrival</strong> on individual presets inside the inspector.</p>
+            </div>
+          </details>
+        </section>
+
+        <!-- Footer -->
+        <footer class="doc-footer">
+          <span>DCS Better Camera · Licensed under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></span>
+          <span>
+            <a href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">Repository</a> ·
+            <a href="https://github.com/Feeleeps/DCS-Better-Camera/releases" target="_blank" rel="noopener noreferrer">Releases</a> ·
+            <a href="https://github.com/Feeleeps/DCS-Better-Camera/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+          </span>
+        </footer>
+
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>

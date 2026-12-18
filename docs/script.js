@@ -1,4 +1,4 @@
-// DCS Better Camera — User Manual Interactivity
+// DCS Better Camera — Docs Site Interactivity & Auto-Versioning
 (function () {
   const html = document.documentElement;
   const themeBtn = document.getElementById('theme-toggle');
@@ -32,51 +32,118 @@
     });
   }
 
+  // --- Auto-update latest version from GitHub Releases ---
+  const RELEASE_API = 'https://api.github.com/repos/Feeleeps/DCS-Better-Camera/releases/latest';
+  const CACHE_KEY = 'dcs-cam-latest-release';
+  const CACHE_TTL_MS = 15 * 60 * 1000;
+
+  function applyReleaseData(data) {
+    if (!data || !data.tag_name) return;
+    const raw = String(data.tag_name).replace(/^v/i, '');
+    const tag = 'v' + raw;
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const installer = assets.find((a) => /setup.*\.exe$/i.test(a.name || ''));
+    const releaseUrl = data.html_url || 'https://github.com/Feeleeps/DCS-Better-Camera/releases/latest';
+
+    document.querySelectorAll('[data-version]').forEach((el) => {
+      el.textContent = tag;
+    });
+    document.querySelectorAll('[data-version-raw]').forEach((el) => {
+      el.textContent = raw;
+    });
+    document.querySelectorAll('[data-installer-name]').forEach((el) => {
+      el.textContent = installer ? installer.name : `DCS-Better-Camera-Setup-${raw}.exe`;
+    });
+    document.querySelectorAll('[data-installer-url]').forEach((el) => {
+      if (installer && installer.browser_download_url) {
+        el.setAttribute('href', installer.browser_download_url);
+      } else {
+        el.setAttribute('href', releaseUrl);
+      }
+    });
+    document.querySelectorAll('[data-release-url]').forEach((el) => {
+      el.setAttribute('href', releaseUrl);
+    });
+  }
+
+  function loadLatestVersion() {
+    try {
+      const cached = sessionStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && parsed.ts && Date.now() - parsed.ts < CACHE_TTL_MS) {
+          applyReleaseData(parsed.data);
+          return;
+        }
+      }
+    } catch (_) {
+      // ignore storage errors
+    }
+
+    fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !data.tag_name) return;
+        applyReleaseData(data);
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+        } catch (_) {
+          // ignore storage errors
+        }
+      })
+      .catch(() => {
+        // offline or rate-limited — keep baked-in version
+      });
+  }
+  loadLatestVersion();
+
   // --- Mobile sidebar drawer ---
   function closeSidebar() {
     sidebar && sidebar.classList.remove('open');
     backdrop && backdrop.classList.remove('open');
   }
-  if (menuBtn) {
+  if (menuBtn && sidebar) {
     menuBtn.addEventListener('click', () => {
       const open = sidebar.classList.toggle('open');
-      backdrop.classList.toggle('open', open);
+      backdrop && backdrop.classList.toggle('open', open);
     });
   }
   if (backdrop) {
     backdrop.addEventListener('click', closeSidebar);
   }
-  document.querySelectorAll('.nav-link').forEach((link) => {
+  document.querySelectorAll('.sidebar .nav-link').forEach((link) => {
     link.addEventListener('click', closeSidebar);
   });
 
-  // --- Active section scrollspy ---
+  // --- Active section scrollspy (manual page) ---
   const navLinks = Array.from(document.querySelectorAll('.sidebar .nav-link[href^="#"]'));
-  const sectionMap = new Map();
-  navLinks.forEach((link) => {
-    const id = link.getAttribute('href').slice(1);
-    const el = document.getElementById(id);
-    if (el) sectionMap.set(id, { el, link });
-  });
+  if (navLinks.length > 0) {
+    const sectionMap = new Map();
+    navLinks.forEach((link) => {
+      const id = link.getAttribute('href').slice(1);
+      const el = document.getElementById(id);
+      if (el) sectionMap.set(id, { el, link });
+    });
 
-  function updateActiveNav() {
-    const scrollPos = window.scrollY + 120;
-    let activeId = null;
-    for (const [id, { el }] of sectionMap.entries()) {
-      if (el.offsetTop <= scrollPos) {
-        activeId = id;
+    function updateActiveNav() {
+      const scrollPos = window.scrollY + 120;
+      let activeId = null;
+      for (const [id, { el }] of sectionMap.entries()) {
+        if (el.offsetTop <= scrollPos) {
+          activeId = id;
+        }
+      }
+      if (!activeId && sectionMap.size > 0) {
+        activeId = sectionMap.keys().next().value;
+      }
+      navLinks.forEach((l) => l.classList.remove('active'));
+      if (activeId && sectionMap.has(activeId)) {
+        sectionMap.get(activeId).link.classList.add('active');
       }
     }
-    if (!activeId && sectionMap.size > 0) {
-      activeId = sectionMap.keys().next().value;
-    }
-    navLinks.forEach((l) => l.classList.remove('active'));
-    if (activeId && sectionMap.has(activeId)) {
-      sectionMap.get(activeId).link.classList.add('active');
-    }
+    window.addEventListener('scroll', updateActiveNav, { passive: true });
+    updateActiveNav();
   }
-  window.addEventListener('scroll', updateActiveNav, { passive: true });
-  updateActiveNav();
 
   // --- Anchor copy toast ---
   let toastTimer = null;
@@ -96,11 +163,9 @@
       history.replaceState(null, '', href);
       const fullUrl = window.location.href;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(fullUrl).then(() => {
-          showToast('Section link copied to clipboard');
-        }).catch(() => {
-          showToast('Updated URL hash');
-        });
+        navigator.clipboard.writeText(fullUrl)
+          .then(() => showToast('Link copied'))
+          .catch(() => showToast('Updated URL hash'));
       }
       const target = document.querySelector(href);
       if (target) target.scrollIntoView({ behavior: 'smooth' });
@@ -121,105 +186,104 @@
     });
   });
 
-  // --- Instant client-side search ---
-  const searchIndex = [];
-  document.querySelectorAll('.doc-section').forEach((section) => {
-    const groupTitle = section.querySelector('h2')
-      ? section.querySelector('h2').textContent.replace('#', '').trim()
-      : 'Manual';
-    if (section.id) {
-      const firstP = section.querySelector('p');
-      searchIndex.push({
-        id: section.id,
-        group: 'Section',
-        title: groupTitle,
-        text: (section.textContent || '').replace(/\s+/g, ' ').trim(),
-        snippet: firstP ? firstP.textContent.trim() : '',
-      });
-    }
-    section.querySelectorAll('h3[id]').forEach((h3) => {
-      const title = h3.textContent.replace('#', '').trim();
-      let snippet = '';
-      let bodyText = title + ' ';
-      let next = h3.nextElementSibling;
-      while (next && !['H2', 'H3'].includes(next.tagName)) {
-        const t = (next.textContent || '').replace(/\s+/g, ' ').trim();
-        bodyText += t + ' ';
-        if (!snippet && next.tagName === 'P') snippet = t;
-        next = next.nextElementSibling;
+  // --- Client-side search (on pages with .doc-section) ---
+  if (searchInput && searchResults) {
+    const searchIndex = [];
+    document.querySelectorAll('.doc-section').forEach((section) => {
+      const groupTitle = section.querySelector('h2')
+        ? section.querySelector('h2').textContent.replace('#', '').trim()
+        : 'Manual';
+      if (section.id) {
+        const firstP = section.querySelector('p');
+        searchIndex.push({
+          id: section.id,
+          group: 'Section',
+          title: groupTitle,
+          text: (section.textContent || '').replace(/\s+/g, ' ').trim(),
+          snippet: firstP ? firstP.textContent.trim() : '',
+        });
       }
-      searchIndex.push({
-        id: h3.id,
-        group: groupTitle,
-        title,
-        text: bodyText,
-        snippet: snippet || groupTitle,
-      });
-    });
-  });
-
-  function renderSearch(query) {
-    if (!searchResults) return;
-    const q = query.trim().toLowerCase();
-    if (!q) {
-      searchResults.hidden = true;
-      searchResults.innerHTML = '';
-      return;
-    }
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const matches = searchIndex
-      .map((entry) => {
-        const hayTitle = entry.title.toLowerCase();
-        const hayText = entry.text.toLowerCase();
-        let score = 0;
-        for (const tok of tokens) {
-          if (hayTitle.includes(tok)) score += 6;
-          else if (hayText.includes(tok)) score += 1;
-          else return null;
+      section.querySelectorAll('h3[id]').forEach((h3) => {
+        const title = h3.textContent.replace('#', '').trim();
+        let snippet = '';
+        let bodyText = title + ' ';
+        let next = h3.nextElementSibling;
+        while (next && !['H2', 'H3'].includes(next.tagName)) {
+          const t = (next.textContent || '').replace(/\s+/g, ' ').trim();
+          bodyText += t + ' ';
+          if (!snippet && next.tagName === 'P') snippet = t;
+          next = next.nextElementSibling;
         }
-        return { entry, score };
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 10);
-
-    if (matches.length === 0) {
-      searchResults.innerHTML = '<div class="search-result-empty">No matching topics found.</div>';
-      searchResults.hidden = false;
-      return;
-    }
-
-    searchResults.innerHTML = matches
-      .map(({ entry }) => {
-        const short = entry.snippet.length > 110
-          ? entry.snippet.slice(0, 107).trim() + '…'
-          : entry.snippet;
-        return `<a class="search-result-item" href="#${entry.id}">
-          <div class="search-result-group">${escapeHtml(entry.group)}</div>
-          <div class="search-result-title">${escapeHtml(entry.title)}</div>
-          <div class="search-result-snippet">${escapeHtml(short)}</div>
-        </a>`;
-      })
-      .join('');
-    searchResults.hidden = false;
-
-    searchResults.querySelectorAll('.search-result-item').forEach((item) => {
-      item.addEventListener('click', () => {
-        searchResults.hidden = true;
-        searchInput.blur();
+        searchIndex.push({
+          id: h3.id,
+          group: groupTitle,
+          title,
+          text: bodyText,
+          snippet: snippet || groupTitle,
+        });
       });
     });
-  }
 
-  function escapeHtml(str) {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
-  if (searchInput) {
+    function renderSearch(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        searchResults.hidden = true;
+        searchResults.innerHTML = '';
+        return;
+      }
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const matches = searchIndex
+        .map((entry) => {
+          const hayTitle = entry.title.toLowerCase();
+          const hayText = entry.text.toLowerCase();
+          let score = 0;
+          for (const tok of tokens) {
+            if (hayTitle.includes(tok)) score += 6;
+            else if (hayText.includes(tok)) score += 1;
+            else return null;
+          }
+          return { entry, score };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+
+      if (matches.length === 0) {
+        searchResults.innerHTML = '<div class="search-result-empty">No matches found.</div>';
+        searchResults.hidden = false;
+        return;
+      }
+
+      searchResults.innerHTML = matches
+        .map(({ entry }) => {
+          const short = entry.snippet.length > 105
+            ? entry.snippet.slice(0, 102).trim() + '…'
+            : entry.snippet;
+          return `<a class="search-result-item" href="#${entry.id}">
+            <div class="search-result-group">${escapeHtml(entry.group)}</div>
+            <div class="search-result-title">${escapeHtml(entry.title)}</div>
+            <div class="search-result-snippet">${escapeHtml(short)}</div>
+          </a>`;
+        })
+        .join('');
+      searchResults.hidden = false;
+
+      searchResults.querySelectorAll('.search-result-item').forEach((item) => {
+        item.addEventListener('click', () => {
+          searchResults.hidden = true;
+          searchInput.blur();
+        });
+      });
+    }
+
     searchInput.addEventListener('input', (e) => renderSearch(e.target.value));
     searchInput.addEventListener('focus', (e) => {
       if (e.target.value.trim()) renderSearch(e.target.value);
@@ -230,7 +294,11 @@
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && document.activeElement !== searchInput && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+      if (
+        e.key === '/' &&
+        document.activeElement !== searchInput &&
+        !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)
+      ) {
         e.preventDefault();
         searchInput.focus();
       } else if (e.key === 'Escape' && document.activeElement === searchInput) {

@@ -489,6 +489,27 @@ li {
   margin-bottom: 0;
 }
 
+/* Annotated UI screenshots */
+figure.doc-shot {
+  margin: 16px 0 20px;
+}
+
+figure.doc-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #0c0c0e;
+}
+
+figure.doc-shot figcaption {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--text-faint);
+  line-height: 1.45;
+}
+
 /* Plain ordered steps (no boxed cards) */
 ol.setup-steps {
   padding-left: 20px;

@@ -76,6 +76,7 @@ code {
   border-radius: 3px;
   padding: 0.08em 0.34em;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 kbd {
@@ -1129,17 +1130,144 @@ tbody tr:last-child td {
   }
 }
 
-@media (max-width: 520px) {
-  .search-wrap {
-    width: 125px;
+@media (max-width: 720px) {
+  :root {
+    --topbar-h: 92px;
   }
+
+  .topbar {
+    height: auto;
+    min-height: 52px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    padding: 8px 14px 0;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    display: contents;
+  }
+
+  .menu-toggle {
+    order: 1;
+    margin-right: 10px;
+    flex-shrink: 0;
+  }
+
+  .brand {
+    order: 2;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #theme-toggle {
+    order: 3;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+
+  .topbar-right > a.icon-btn {
+    order: 4;
+    flex-shrink: 0;
+  }
+
+  .topnav {
+    order: 5;
+    width: calc(100% + 28px);
+    margin: 8px -14px 0;
+    padding: 0 10px;
+    border-top: 1px solid var(--border);
+    gap: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topnav a {
+    padding: 9px 10px;
+    font-size: 13px;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+  }
+
+  .topnav a.active {
+    border-bottom-color: var(--accent);
+    background: transparent;
+  }
+
+  .search-wrap {
+    order: 6;
+    width: 100%;
+    margin: 8px 0 10px;
+  }
+
+  .search-wrap input {
+    padding: 7px 12px 7px 30px;
+    font-size: 13.5px;
+  }
+
   .search-hint {
     display: none;
   }
+
+  .search-results {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  .page-container {
+    padding: 24px 16px 56px;
+  }
+
+  /* Manual page has an extra search row inside the fixed topbar */
+  .layout .sidebar {
+    top: 138px;
+  }
+
+  .layout .sidebar-backdrop {
+    top: 138px;
+  }
+
+  .layout .content {
+    padding: 70px 16px 56px;
+  }
+
+  html {
+    scroll-padding-top: 152px;
+  }
+
+  .mock-titlebar {
+    height: auto;
+    padding: 8px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mock-toolbar {
+    padding: 8px 10px;
+  }
+
+  .mock-body {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 520px) {
   td:first-child {
     white-space: normal;
   }
   .product-header h1 {
     font-size: 26px;
+  }
+  .page-header h1 {
+    font-size: 24px;
+  }
+  .action-row .btn {
+    padding: 8px 13px;
+    font-size: 12.5px;
   }
 }

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DCS Better Camera — Custom Camera Manager for DCS World</title>
+  <meta name="description" content="Save custom cockpit and external camera views for every DCS World aircraft, glide smoothly between them, add realistic pilot head effects, and switch views over the sim with Alt+O." />
+  <meta name="theme-color" content="#38bdf8" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DCS Better Camera" />
+  <meta property="og:title" content="DCS Better Camera — Custom Camera Manager for DCS World" />
+  <meta property="og:description" content="Save custom cockpit and outside views per aircraft, glide smoothly between them, add realistic pilot head movement, and bring up an Alt+O view switcher over the sim." />
+  <meta property="og:url" content="https://feeleeps.github.io/DCS-Better-Camera/" />
+  <meta property="og:image" content="https://feeleeps.github.io/DCS-Better-Camera/assets/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="DCS Better Camera — save custom cockpit and external views for DCS World" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="DCS Better Camera — Custom Camera Manager for DCS World" />
+  <meta name="twitter:description" content="Save custom cockpit and outside views per aircraft, add realistic pilot head movement, and switch cameras over DCS with Alt+O." />
+  <meta name="twitter:image" content="https://feeleeps.github.io/DCS-Better-Camera/assets/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="./">
+        <img src="assets/logo.svg" alt="DCS Better Camera logo" />
+        <span>DCS Better Camera</span>
+      </a>
+      <span class="version-text" data-version>v1.0.5</span>
+      <nav class="topnav" aria-label="Site navigation">
+        <a href="./" class="active">Overview</a>
+        <a href="manual/">Manual</a>
+        <a href="changelog/">Changelog</a>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      <a class="icon-btn" href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+        </svg>
+        <span class="github-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <main class="page-container">
+      <div class="product-header">
+        <h1>DCS Better Camera</h1>
+        <p class="lead">
+          A native Windows camera manager for DCS World. Save cockpit and outside views per aircraft, move freely with mouse and keyboard or HOTAS, add realistic pilot head movement, and bring up a compact switcher over the sim with <kbd>Alt+O</kbd>.
+        </p>
+        <div class="action-row">
+          <a class="btn btn-primary" data-installer-url href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest">
+            Download <span data-version>v1.0.5</span>
+          </a>
+          <a class="btn btn-ghost" href="manual/">Read the manual</a>
+          <a class="btn btn-ghost" href="changelog/">Changelog</a>
+        </div>
+        <div class="meta-row">
+          <span>Windows 10 / 11</span>
+          <span>Installer: <code data-installer-name>DCS-Better-Camera-Setup-1.0.5.exe</code></span>
+          <span>~1.7 MB native Rust/Tauri app</span>
+          <span>CC BY-NC-SA 4.0</span>
+        </div>
+      </div>
+
+      <!-- UI Preview -->
+      <section class="preview-block" aria-label="Interface preview">
+        <h2>Interface</h2>
+        <div class="preview-grid">
+          <!-- Full Editor Mockup -->
+          <div class="mock-window">
+            <div class="mock-titlebar">
+              <div class="mock-tabs">
+                <span class="mock-tab active">Cameras</span>
+                <span class="mock-tab">Keybinds</span>
+                <span class="mock-tab">Settings</span>
+                <span class="mock-tab">Setup</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="mock-pill">FA-18C_hornet</span>
+                <span class="mock-pill">Locked</span>
+                <span class="mock-pill">Compact</span>
+              </div>
+            </div>
+            <div class="mock-toolbar">
+              <div style="display:flex;gap:4px;">
+                <span class="mock-btn">All</span>
+                <span class="mock-btn">Internal</span>
+                <span class="mock-btn">External</span>
+              </div>
+              <div style="display:flex;gap:5px;">
+                <span class="mock-btn primary">Save current view</span>
+                <span class="mock-btn">Temp static cam</span>
+                <span class="mock-btn">Share</span>
+              </div>
+            </div>
+            <div class="mock-body">
+              <div class="mock-col">
+                <div class="mock-col-head">
+                  <span style="display:flex;align-items:center;gap:5px;"><span class="mock-dot sky"></span>Internal</span>
+                  <span>4</span>
+                </div>
+                <div class="mock-card selected">
+                  <span class="mock-card-left"><span class="mock-dot green"></span>Pilot Default</span>
+                  <span class="mock-card-type">Pilot</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot sky"></span>HUD Close-Up</span>
+                  <span class="mock-card-type">Pilot</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot sky"></span>Left Console</span>
+                  <span class="mock-card-type">Fixed</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot sky"></span>Right Console</span>
+                  <span class="mock-card-type">Fixed</span>
+                </div>
+              </div>
+
+              <div class="mock-col">
+                <div class="mock-col-head">
+                  <span style="display:flex;align-items:center;gap:5px;"><span class="mock-dot amber"></span>External</span>
+                  <span>4</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot amber"></span>Tail Chase</span>
+                  <span class="mock-card-type">Horizon</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot amber"></span>Right Wingtip</span>
+                  <span class="mock-card-type">Rigid</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot amber"></span>Belly / Gear Cam</span>
+                  <span class="mock-card-type">Rigid</span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-card-left"><span class="mock-dot amber"></span>Orbit Showcase</span>
+                  <span class="mock-card-type">Orbit</span>
+                </div>
+              </div>
+
+              <div class="mock-inspector">
+                <div style="font-size:10px;color:#85858b;">View settings</div>
+                <div class="mock-field">Pilot Default</div>
+                <div class="mock-seg">
+                  <span class="on">Internal</span>
+                  <span>External</span>
+                </div>
+                <div>
+                  <div class="mock-slider-label"><span>Zoom level</span><span>75°</span></div>
+                  <div class="mock-slider"><span style="width:46%;"></span></div>
+                </div>
+                <div class="mock-btn" style="text-align:center;">Overwrite from live view</div>
+                <div style="font-size:10px;color:#85858b;border-top:1px solid rgba(237,237,237,0.07);padding-top:6px;">
+                  Position &amp; angles ▸
+                </div>
+                <div style="font-size:10px;color:#85858b;border-top:1px solid rgba(237,237,237,0.07);padding-top:6px;">
+                  Transition &amp; cycling ▸
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Overlay Mockup -->
+          <div class="mock-window">
+            <div class="mock-titlebar">
+              <span class="mock-pill">FA-18C_hornet</span>
+              <span class="mock-pill">Full</span>
+            </div>
+            <div class="mock-compact-actions">
+              <span class="mock-btn primary" style="flex:1;text-align:center;">Save view</span>
+              <span class="mock-btn">Static</span>
+              <span class="mock-btn">Locked</span>
+            </div>
+            <div class="mock-compact-body">
+              <div class="mock-card selected">
+                <span class="mock-card-left"><span class="mock-dot sky"></span>Pilot Default</span>
+                <span class="mock-pill">Alt+1</span>
+              </div>
+              <div class="mock-card">
+                <span class="mock-card-left"><span class="mock-dot sky"></span>HUD Close-Up</span>
+                <span class="mock-pill">Alt+2</span>
+              </div>
+              <div class="mock-card">
+                <span class="mock-card-left"><span class="mock-dot sky"></span>Left Console</span>
+                <span class="mock-card-type">Fixed</span>
+              </div>
+              <div class="mock-card">
+                <span class="mock-card-left"><span class="mock-dot amber"></span>Tail Chase</span>
+                <span class="mock-card-type">horizon</span>
+              </div>
+              <div class="mock-card">
+                <span class="mock-card-left"><span class="mock-dot amber"></span>Orbit Showcase</span>
+                <span class="mock-card-type">orbit</span>
+              </div>
+            </div>
+            <div class="mock-compact-foot">Open full editor</div>
+          </div>
+        </div>
+        <p class="preview-caption">
+          Static layout preview of the full editor (left) and the <kbd>Alt+O</kbd> compact overlay (right) using starter FA-18C data.
+        </p>
+      </section>
+
+      <!-- What it does -->
+      <section style="border-top:1px solid var(--border);padding-top:28px;">
+        <h2>What it does</h2>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h3>Automatic aircraft profiles</h3>
+            <p>Detects the airframe you’re flying in DCS and switches straight to your saved views for that aircraft or helicopter.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Pilot &amp; fixed cockpit views</h3>
+            <p>Use <strong>Pilot head</strong> views for flying with realistic motion effects, or <strong>Fixed panel</strong> views that stay completely steady for clicking switches and MFDs.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Four external attach modes</h3>
+            <p>Place cameras outside your aircraft in <strong>Rigid</strong> (wingtip/belly), <strong>Horizon</strong> (tail chase), <strong>Orbit</strong>, or pinned world-space <strong>Free</strong> mode, plus a one-click temporary static camera.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Tunable pilot head effects</h3>
+            <p>Nine effects from 0% to 150%: turn look-ahead, G-force inertia, touchdown shake, ground roll, stall/high-G/transonic buffet, engine hum, drag rumble, carrier launch/trap, and weapon recoil.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Keyboard, mouse &amp; HOTAS</h3>
+            <p>Bind multiple keyboard shortcuts, mouse buttons, or stick/throttle buttons and POV hats to any action or view. Quick right-clicks still operate cockpit switches.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Safe DCS integration</h3>
+            <p>Preserves existing <code>Export.lua</code> scripts (Tacview, SRS), backs up <code>View.lua</code> and input files before changes, and unbinds clashing camera keys with one-click restore.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Snap View import &amp; sharing</h3>
+            <p>Pull in existing DCS <code>SnapViews.lua</code> entries, or share aircraft setups via short <code>DCSBC1:</code> codes and <code>.dcs-cam.json</code> files with personal keybinds stripped by default.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Quiet system tray lifecycle</h3>
+            <p>Optionally launches into the Windows system tray whenever <code>DCS.exe</code> starts and quits cleanly 5 seconds after DCS exits. Includes built-in GitHub update checks.</p>
+          </div>
+        </div>
+      </section>
+
+      <section style="border-top:1px solid var(--border);padding-top:24px;">
+        <h2>Quick start</h2>
+        <ol>
+          <li>Download and run <code data-installer-name>DCS-Better-Camera-Setup-1.0.4.exe</code> (leave DCS <strong>Full screen</strong> unchecked for the <kbd>Alt+O</kbd> overlay).</li>
+          <li>Follow the 4-step first-time setup wizard to install the Lua hook, optionally expand cockpit movement range, and unbind clashing DCS camera keys.</li>
+          <li>Move inside DCS with <kbd>Alt+W/S/A/D/E/Q</kbd> and <kbd>Right Mouse</kbd>, then press <kbd>Alt+K</kbd> to save a view.</li>
+        </ol>
+        <p><a href="manual/">Open the full user manual →</a></p>
+      </section>
+
+      <footer class="doc-footer">
+        <span>CC BY-NC-SA 4.0</span>
+        <span>
+          <a href="manual/">Manual</a> ·
+          <a href="changelog/">Changelog</a> ·
+          <a href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">Repository</a> ·
+          <a data-release-url href="https://github.com/Feeleeps/DCS-Better-Camera/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        </span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

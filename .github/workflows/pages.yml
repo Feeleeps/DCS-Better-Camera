@@ -1,0 +1,52 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'package.json'
+      - 'CHANGELOG.md'
+      - '.github/workflows/pages.yml'
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Stamp version from package.json
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "Stamping docs version: v${VER}"
+          for f in $(find docs -name '*.html'); do
+            sed -i -E "s/(data-version[^>]*>)v[0-9]+\.[0-9]+\.[0-9]+/\1v${VER}/g" "$f"
+            sed -i -E "s/(data-version-raw[^>]*>)[0-9]+\.[0-9]+\.[0-9]+/\1${VER}/g" "$f"
+            sed -i -E "s/DCS-Better-Camera-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe/DCS-Better-Camera-Setup-${VER}.exe/g" "$f"
+          done
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload docs artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./docs
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

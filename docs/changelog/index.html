@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Changelog — DCS Better Camera</title>
+  <meta name="description" content="Release history and changelog for DCS Better Camera." />
+  <meta name="theme-color" content="#38bdf8" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DCS Better Camera" />
+  <meta property="og:title" content="DCS Better Camera — Changelog" />
+  <meta property="og:description" content="Release notes and update history for DCS Better Camera." />
+  <meta property="og:url" content="https://feeleeps.github.io/DCS-Better-Camera/changelog/" />
+  <meta property="og:image" content="https://feeleeps.github.io/DCS-Better-Camera/assets/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="DCS Better Camera — Changelog" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="DCS Better Camera — Changelog" />
+  <meta name="twitter:description" content="Release notes and update history for DCS Better Camera." />
+  <meta name="twitter:image" content="https://feeleeps.github.io/DCS-Better-Camera/assets/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="../">
+        <img src="../assets/logo.svg" alt="DCS Better Camera logo" />
+        <span>DCS Better Camera</span>
+      </a>
+      <span class="version-text" data-version>v1.0.5</span>
+      <nav class="topnav" aria-label="Site navigation">
+        <a href="../">Overview</a>
+        <a href="../manual/">Manual</a>
+        <a href="./" class="active">Changelog</a>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      <a class="icon-btn" href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+        </svg>
+        <span class="github-label">GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <main class="page-container page-container-narrow">
+      <div class="page-header">
+        <h1>Changelog</h1>
+        <p>Release notes for DCS Better Camera. Latest release: <strong data-version>v1.0.5</strong>.</p>
+        <div class="meta-row">
+          <span><a data-release-url href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest" target="_blank" rel="noopener noreferrer">Latest release on GitHub</a></span>
+          <span><a href="https://github.com/Feeleeps/DCS-Better-Camera/releases" target="_blank" rel="noopener noreferrer">All releases</a></span>
+        </div>
+      </div>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.5</h2>
+          <span class="release-tag">Latest in repo</span>
+        </div>
+        <h3>Fixes</h3>
+        <ul>
+          <li><strong>Silky-smooth external cameras (#2):</strong> Switched aircraft-attached external views (<em>Rigid</em>, <em>Horizon</em>, <em>Orbit</em>) in <code>DCSBetterCamera.lua</code> from <code>F11</code> to <strong><code>F4</code> (<code>iCommandViewRear = 359</code>)</strong> so DCS carries the camera with the aircraft inside C++ on the exact same simulation frame (zero judder and exact positions). World-locked <em>Free</em> and <em>Temp static camera</em> views stay on <code>F11</code>.</li>
+          <li><strong>Reliable bottom info bar auto-hide:</strong> Added a short settle delay and spaced the two <kbd>LCtrl+Y</kbd> (<code>iCommandInfoOnOff</code>) pulses <code>0.25s</code> apart so DCS reliably hides the bar on first external view.</li>
+          <li><strong>Fixed <kbd>Alt+O</kbd> close freeze &amp; post-reload hook drop:</strong> Isolated Win32 low-level keyboard/mouse hooks onto a dedicated <code>GetMessageW</code> pump thread, moved shutdown cleanup to <code>RunEvent::Exit</code>, and dispatched overlay window mutations onto Tauri’s main thread.</li>
+          <li><strong>Protected DCS bookmarks shortcuts:</strong> Added <code>iCommandViewBookmarksMenu</code>, <code>iCommandViewBookmarksEditor</code>, and <code>iCommandViewPieMenu</code> to <code>skipNames</code> in <code>DCSBetterCameraHook.lua</code> and exported <code>iCommandViewRear</code>.</li>
+          <li><strong>External Right Mouse replay suppression:</strong> Stopped replaying Right Mouse clicks/holds to DCS while actively in external view.</li>
+        </ul>
+        <h3>New Optional Feature</h3>
+        <ul>
+          <li><strong>Hide top F4 camera bar (single-player only):</strong> Added an opt-in <strong>Hide bar</strong> / <strong>Hide F4 top bar (SP only)</strong> and <strong>Restore F4 top bar</strong> option in both <strong>First-Time Setup (Step 2)</strong> and the <strong>Setup</strong> tab. Off by default — edits core DCS <code>MenuBarBookmarksDialog.lua</code> (backed up to <code>Saved Games</code>), may trip multiplayer Integrity Check, and resets after DCS updates.</li>
+        </ul>
+      </article>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.4</h2>
+        </div>
+        <h3>Fixes</h3>
+        <ul>
+          <li><strong>Model-time external camera tracking:</strong> Switched attached external camera tracking in <code>DCSBetterCamera.lua</code> to DCS’s simulation clock (<code>LoGetModelTime()</code>) instead of post-hook wall time, removed the 45 ms rubber-band spring filter and velocity smoothing delay, and added a 15-frame diagnostic burst (<code>ExtDiag</code>) to <code>dcs.log</code> on entering External view.</li>
+          <li><strong>Formatted GitHub release notes:</strong> Parsed Markdown headings, bold labels, inline code, and links in the update banner and <strong>Settings → App updates</strong>.</li>
+        </ul>
+      </article>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.3</h2>
+        </div>
+        <h3>Features &amp; Fixes</h3>
+        <ul>
+          <li><strong>Multiple keybinds per action and view:</strong> Click <strong><code>+</code></strong> next to any control, action, or preset hotkey to bind multiple keyboard, mouse, or HOTAS inputs.</li>
+          <li><strong>Instant sliders &amp; practical speed ranges:</strong> Made Settings and pose sliders respond immediately while dragging, cached DCS install and <code>.diff.lua</code> clash scans, and tightened upper limits (Move speed <code>6 m/s</code>, Look/roll speed <code>120 °/s</code>, Zoom speed <code>80 °/s</code>, Fast multiplier <code>5x</code>, Mouse sensitivity <code>0.60</code>, Pilot head effects <code>150%</code>).</li>
+          <li><strong>Fixed drag-and-drop reordering:</strong> Disabled Tauri’s native file-drop interception (<code>dragDropEnabled: false</code>) so dragging view cards works again.</li>
+          <li><strong>Clearer walkaround pause button:</strong> Renamed to <em>Pause for DCS / Walkaround</em> → <em>Paused for DCS (Resume)</em>.</li>
+        </ul>
+      </article>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.2</h2>
+        </div>
+        <h3>Fixes &amp; Improvements</h3>
+        <ul>
+          <li><strong>Reliable keyboard capture &amp; hotkeys:</strong> Added WebView2 keyboard capture and hotkey fallback so binding keys and pressing hotkeys while focused in Better Camera keeps held modifiers intact.</li>
+          <li><strong>Overlay focus &amp; Temp Static Camera hotkey:</strong> Marked the <kbd>Alt+O</kbd> overlay as a tool window, returned focus to DCS on close, stopped unfocused Compact Menu scrolling from moving the DCS camera, and surfaced <em>Temp Static Camera</em> under <strong>Keybinds → View hotkeys</strong>.</li>
+          <li><strong>Search keybinds &amp; DCS menu typing:</strong> Stopped intercepting bound keys outside active flight (Main Menu, Controls Search, Mission Editor, Pause) and added a <strong>Search keybinds</strong> bar.</li>
+          <li><strong>Smooth external tracking:</strong> Added velocity-feedforward tracking for attached external views (<em>Rigid</em>, <em>Horizon</em>, <em>Orbit</em>) and debounced pause detection.</li>
+          <li><strong>Natural pilot head effects:</strong> Lowered shake/rumble frequencies out of frame-rate aliasing ranges, added 50 ms smoothing, and prevented ground rumble mid-air.</li>
+          <li><strong>Prominent update alerts:</strong> Added top update banner with progress bar, title-bar update badge, and Settings tab dot.</li>
+        </ul>
+      </article>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.1</h2>
+        </div>
+        <h3>Fixes &amp; Improvements</h3>
+        <ul>
+          <li><strong>Keybind capture fixes:</strong> Preserved held modifiers while recording combos, allowed standalone modifier bindings (<code>Shift</code>/<code>Ctrl</code>/<code>Alt</code>), and kept WebView2 from swallowing <code>Space</code>/<code>Enter</code>/<code>Right Mouse</code>.</li>
+          <li><strong>Pause Scroll Zoom (Hold):</strong> Added a hold binding so you can turn cockpit knobs with the scroll wheel without zooming.</li>
+          <li><strong>Cleaner UI &amp; Snap View import:</strong> Tightened labels across all tabs and collapsed <em>Import snap views</em> to an icon after first import per aircraft.</li>
+        </ul>
+      </article>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.0</h2>
+        </div>
+        <h3>Highlights</h3>
+        <ul>
+          <li><strong>Native Rust/Tauri app (~1.7 MB installer):</strong> Rebuilt as a small native Windows app (~1.74 MiB installer, ~4.67 MiB portable <code>.exe</code>).</li>
+          <li><strong>Per-aircraft cockpit &amp; outside views:</strong> Pilot and Fixed cockpit views, plus Rigid, Horizon, Orbit, Free, and Temp Static external views.</li>
+          <li><strong>Pilot head effects:</strong> Nine tunable sliders for look-ahead, G-force, landing shake, ground roll, buffet, engine hum, drag rumble, carrier launch/trap, and recoil.</li>
+          <li><strong>Smart right-click mouse look:</strong> Drag to look around while quick right-clicks still operate cockpit switches.</li>
+          <li><strong>In-sim <kbd>Alt+O</kbd> overlay:</strong> Compact view switcher that fades over borderless DCS without stealing flight controls.</li>
+          <li><strong>Auto-start in tray, setup &amp; sharing:</strong> Idle DCS watcher, one-click Lua hook install, wider cockpit range, key clash detection &amp; backup/restore, <code>DCSBC1:</code> share codes, and GitHub auto-updates.</li>
+        </ul>
+      </article>
+
+      <footer class="doc-footer">
+        <span>CC BY-NC-SA 4.0</span>
+        <span>
+          <a href="../">Overview</a> ·
+          <a href="../manual/">Manual</a> ·
+          <a href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">Repository</a>
+        </span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="../script.js"></script>
+</body>
+</html>

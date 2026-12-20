@@ -503,22 +503,28 @@ impl RuntimeState {
 
     pub fn sync_overlay_top_most(self: &Arc<Self>, app: &AppHandle) {
         let gen = self.blur_gen.fetch_add(1, Ordering::SeqCst) + 1;
-        let Some(win) = Self::main_window(app) else {
-            return;
-        };
-        let Some(hwnd) = Self::hwnd_of(&win) else {
-            return;
-        };
         let settings = self.store.lock().unwrap().get_settings().clone();
         if settings.always_on_top {
-            overlay_win32::set_topmost(hwnd, true);
+            let app_ui = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(hwnd) = Self::main_window(&app_ui).and_then(|w| Self::hwnd_of(&w)) {
+                    overlay_win32::set_topmost(hwnd, true);
+                }
+            });
             return;
         }
         let dcs_focused = self.get_input_status().dcs_focused;
-        let app_focused = overlay_win32::is_focused(hwnd);
         let shown_over_dcs = self.shown_over_dcs.load(Ordering::Relaxed);
+        let app_focused = Self::main_window(app)
+            .and_then(|w| Self::hwnd_of(&w))
+            .is_some_and(overlay_win32::is_focused);
         if dcs_focused || (app_focused && shown_over_dcs) {
-            overlay_win32::set_topmost(hwnd, true);
+            let app_ui = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(hwnd) = Self::main_window(&app_ui).and_then(|w| Self::hwnd_of(&w)) {
+                    overlay_win32::set_topmost(hwnd, true);
+                }
+            });
             return;
         }
 
@@ -529,82 +535,93 @@ impl RuntimeState {
             if st_clone.blur_gen.load(Ordering::SeqCst) != gen {
                 return;
             }
-            let Some(win) = Self::main_window(&app_clone) else {
+            let st_ui = Arc::clone(&st_clone);
+            let app_ui = app_clone.clone();
+            let _ = app_clone.run_on_main_thread(move || {
+                if st_ui.blur_gen.load(Ordering::SeqCst) != gen {
+                    return;
+                }
+                let Some(win) = Self::main_window(&app_ui) else {
+                    return;
+                };
+                let Some(hwnd) = Self::hwnd_of(&win) else {
+                    return;
+                };
+                let latest = st_ui.store.lock().unwrap().get_settings().clone();
+                if latest.always_on_top {
+                    return;
+                }
+                let now_dcs = st_ui.get_input_status().dcs_focused;
+                let now_app = overlay_win32::is_focused(hwnd);
+                let now_shown = st_ui.shown_over_dcs.load(Ordering::Relaxed);
+                if now_dcs || (now_app && now_shown) {
+                    overlay_win32::set_topmost(hwnd, true);
+                    return;
+                }
+                overlay_win32::set_topmost(hwnd, false);
+                if now_shown
+                    && latest.only_when_dcs_focused
+                    && latest.startup_mode == dcs_cam_core::types::StartupMode::Tray
+                    && latest.compact_mode
+                    && st_ui.main_target_visible.load(Ordering::Relaxed)
+                {
+                    st_ui.shown_over_dcs.store(false, Ordering::Relaxed);
+                    st_ui.fade_main_window(&app_ui, false, false);
+                }
+            });
+        });
+    }
+
+    pub fn fade_main_window(self: &Arc<Self>, app: &AppHandle, should_show: bool, focus_window: bool) {
+        let gen = self.fade_gen.fetch_add(1, Ordering::SeqCst) + 1;
+        self.main_target_visible.store(should_show, Ordering::Relaxed);
+        let settings = self.store.lock().unwrap().get_settings().clone();
+
+        // Dispatch initial Win32 window state mutations strictly on the main thread
+        // to avoid cross-thread ShowWindow / SetWindowPos / WebView2 deadlocks.
+        let st_init = Arc::clone(self);
+        let app_init = app.clone();
+        let settings_init = settings.clone();
+        let _ = app.run_on_main_thread(move || {
+            if st_init.fade_gen.load(Ordering::SeqCst) != gen {
+                return;
+            }
+            let Some(win) = Self::main_window(&app_init) else {
                 return;
             };
             let Some(hwnd) = Self::hwnd_of(&win) else {
                 return;
             };
-            let latest = st_clone.store.lock().unwrap().get_settings().clone();
-            if latest.always_on_top {
-                return;
-            }
-            let now_dcs = st_clone.get_input_status().dcs_focused;
-            let now_app = overlay_win32::is_focused(hwnd);
-            let now_shown = st_clone.shown_over_dcs.load(Ordering::Relaxed);
-            if now_dcs || (now_app && now_shown) {
-                overlay_win32::set_topmost(hwnd, true);
-                return;
-            }
-            overlay_win32::set_topmost(hwnd, false);
-            if now_shown
-                && latest.only_when_dcs_focused
-                && latest.startup_mode == dcs_cam_core::types::StartupMode::Tray
-                && latest.compact_mode
-                && st_clone.main_target_visible.load(Ordering::Relaxed)
-            {
-                st_clone.shown_over_dcs.store(false, Ordering::Relaxed);
-                st_clone.fade_main_window(&app_clone, false, false);
+            let currently_visible = overlay_win32::is_visible_unminimized(hwnd);
+            if should_show {
+                st_init.sync_taskbar_style(&win, &settings_init);
+                overlay_win32::restore_if_minimized(hwnd);
+                if !currently_visible {
+                    *st_init.current_opacity.lock().unwrap() = 0.0;
+                    overlay_win32::set_opacity(hwnd, 0.0);
+                    if focus_window {
+                        overlay_win32::show_and_focus(hwnd);
+                    } else {
+                        overlay_win32::show_inactive(hwnd);
+                    }
+                } else if focus_window {
+                    overlay_win32::show_and_focus(hwnd);
+                }
+                let dcs_focused = st_init.get_input_status().dcs_focused;
+                let keep_top = settings_init.always_on_top
+                    || dcs_focused
+                    || st_init.shown_over_dcs.load(Ordering::Relaxed);
+                overlay_win32::set_topmost(hwnd, keep_top);
+            } else {
+                st_init.shown_over_dcs.store(false, Ordering::Relaxed);
+                if overlay_win32::is_focused(hwnd) {
+                    overlay_win32::focus_dcs_window();
+                }
             }
         });
-    }
 
-    pub fn fade_main_window(self: &Arc<Self>, app: &AppHandle, should_show: bool, focus_window: bool) {
-        let Some(win) = Self::main_window(app) else {
-            self.main_target_visible.store(should_show, Ordering::Relaxed);
-            return;
-        };
-        let Some(hwnd) = Self::hwnd_of(&win) else {
-            return;
-        };
-
-        let gen = self.fade_gen.fetch_add(1, Ordering::SeqCst) + 1;
-        let settings = self.store.lock().unwrap().get_settings().clone();
-        self.main_target_visible.store(should_show, Ordering::Relaxed);
-        let currently_visible = overlay_win32::is_visible_unminimized(hwnd);
-        let start_opacity = if currently_visible {
-            *self.current_opacity.lock().unwrap()
-        } else {
-            0.0
-        };
+        let start_opacity = *self.current_opacity.lock().unwrap();
         let target_opacity = if should_show { 1.0 } else { 0.0 };
-
-        if should_show {
-            self.sync_taskbar_style(&win, &settings);
-            overlay_win32::restore_if_minimized(hwnd);
-            if !currently_visible {
-                *self.current_opacity.lock().unwrap() = 0.0;
-                overlay_win32::set_opacity(hwnd, 0.0);
-                if focus_window {
-                    overlay_win32::show_and_focus(hwnd);
-                } else {
-                    overlay_win32::show_inactive(hwnd);
-                }
-            } else if focus_window {
-                overlay_win32::show_and_focus(hwnd);
-            }
-            let dcs_focused = self.get_input_status().dcs_focused;
-            let keep_top = settings.always_on_top
-                || dcs_focused
-                || self.shown_over_dcs.load(Ordering::Relaxed);
-            overlay_win32::set_topmost(hwnd, keep_top);
-        } else {
-            self.shown_over_dcs.store(false, Ordering::Relaxed);
-            if overlay_win32::is_focused(hwnd) {
-                overlay_win32::focus_dcs_window();
-            }
-        }
-
         let duration_ms = if should_show { 190.0 } else { 160.0 };
         let st_clone = Arc::clone(self);
         let app_clone = app.clone();
@@ -623,21 +640,38 @@ impl RuntimeState {
                 };
                 let next = (start_opacity + (target_opacity - start_opacity) * eased).clamp(0.0, 1.0);
                 *st_clone.current_opacity.lock().unwrap() = next;
-                overlay_win32::set_opacity(hwnd, next);
 
-                if raw_t >= 1.0 {
-                    *st_clone.current_opacity.lock().unwrap() = target_opacity;
-                    overlay_win32::set_opacity(hwnd, target_opacity);
-                    if !should_show {
-                        if !settings.always_on_top {
-                            overlay_win32::set_topmost(hwnd, false);
-                        }
-                        if overlay_win32::is_focused(hwnd) {
-                            overlay_win32::focus_dcs_window();
-                        }
-                        overlay_win32::hide_window(hwnd);
-                        st_clone.broadcast_state(&app_clone);
+                let st_ui = Arc::clone(&st_clone);
+                let app_ui = app_clone.clone();
+                let done = raw_t >= 1.0;
+                let always_on_top = settings.always_on_top;
+                let _ = app_clone.run_on_main_thread(move || {
+                    if st_ui.fade_gen.load(Ordering::SeqCst) != gen {
+                        return;
                     }
+                    let Some(hwnd) = Self::main_window(&app_ui).and_then(|w| Self::hwnd_of(&w))
+                    else {
+                        return;
+                    };
+                    if done {
+                        *st_ui.current_opacity.lock().unwrap() = target_opacity;
+                        overlay_win32::set_opacity(hwnd, target_opacity);
+                        if !should_show {
+                            if !always_on_top {
+                                overlay_win32::set_topmost(hwnd, false);
+                            }
+                            if overlay_win32::is_focused(hwnd) {
+                                overlay_win32::focus_dcs_window();
+                            }
+                            overlay_win32::hide_window(hwnd);
+                            st_ui.broadcast_state(&app_ui);
+                        }
+                    } else {
+                        overlay_win32::set_opacity(hwnd, next);
+                    }
+                });
+
+                if done {
                     return;
                 }
                 thread::sleep(Duration::from_millis(12));
@@ -782,6 +816,10 @@ impl UdpObserver for TauriBridgeObserver {
             if telemetry.connected != prev_conn {
                 im.set_telemetry_connected(telemetry.connected);
             }
+            let ext_active = telemetry.connected
+                && telemetry.override_active
+                && telemetry.active_mode == dcs_cam_core::types::CameraMode::External;
+            im.set_external_view_active(ext_active);
             if telemetry.connected {
                 im.set_native_view_paused(
                     !telemetry.override_active && telemetry.native_view.is_some(),

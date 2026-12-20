@@ -97,6 +97,8 @@ export function createTauriDcsCamApi(): DcsCamApi {
     restoreDcsCameraKeys: (dcsPath) => call('dcs_restore_camera_keys', { dcsPath }),
     expandCockpitRange: (dcsPath) => call('dcs_expand_cockpit_range', { dcsPath }),
     restoreCockpitRange: (dcsPath) => call('dcs_restore_cockpit_range', { dcsPath }),
+    hideBookmarksBar: (dcsPath) => call('dcs_hide_bookmarks_bar', { dcsPath }),
+    restoreBookmarksBar: (dcsPath) => call('dcs_restore_bookmarks_bar', { dcsPath }),
     browseDcsPath: () => call('dcs_browse_path'),
     toggleOverlay: (force) => call('window_toggle_overlay', { force }),
     windowControl: (action) => call('window_control', { action }),

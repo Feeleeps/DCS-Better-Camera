@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use tauri::{Emitter, LogicalSize, Manager, WindowEvent};
+use tauri::{Emitter, LogicalSize, Manager, RunEvent, WindowEvent};
 
 use crate::state::{RuntimeState, TauriBridgeObserver};
 
@@ -121,8 +121,8 @@ fn main() {
 
                 let st_ev = Arc::clone(&st_setup);
                 let app_ev = app_handle.clone();
-                win.on_window_event(move |event| match event {
-                    WindowEvent::Focused(focused) => {
+                win.on_window_event(move |event| {
+                    if let WindowEvent::Focused(focused) = event {
                         if let Some(im) = st_ev.input_manager.lock().unwrap().as_ref() {
                             im.set_app_focused(*focused);
                         }
@@ -132,23 +132,6 @@ fn main() {
                             st_ev.broadcast_state(&app_ev);
                         }
                     }
-                    WindowEvent::CloseRequested { .. } => {
-                        if let Some(mut im) = st_ev.input_manager.lock().unwrap().take() {
-                            im.stop();
-                        }
-                        if let Some(mut u) = st_ev.udp_bridge.lock().unwrap().take() {
-                            u.stop();
-                        }
-                    }
-                    WindowEvent::Destroyed => {
-                        if let Some(mut im) = st_ev.input_manager.lock().unwrap().take() {
-                            im.stop();
-                        }
-                        if let Some(mut u) = st_ev.udp_bridge.lock().unwrap().take() {
-                            u.stop();
-                        }
-                    }
-                    _ => {}
                 });
             }
 
@@ -192,6 +175,8 @@ fn main() {
             commands::dcs_restore_camera_keys,
             commands::dcs_expand_cockpit_range,
             commands::dcs_restore_cockpit_range,
+            commands::dcs_hide_bookmarks_bar,
+            commands::dcs_restore_bookmarks_bar,
             commands::dcs_browse_path,
             commands::window_toggle_overlay,
             commands::window_control,
@@ -200,6 +185,19 @@ fn main() {
             commands::updater_install,
             commands::updater_open_release_page,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running DCS Better Camera");
+        .build(tauri::generate_context!())
+        .expect("error while building DCS Better Camera")
+        .run(|app_handle, event| {
+            if matches!(event, RunEvent::Exit) {
+                let st = app_handle.state::<Arc<RuntimeState>>();
+                let im_opt = st.input_manager.lock().unwrap().take();
+                let u_opt = st.udp_bridge.lock().unwrap().take();
+                if let Some(mut im) = im_opt {
+                    im.stop();
+                }
+                if let Some(mut u) = u_opt {
+                    u.stop();
+                }
+            }
+        });
 }

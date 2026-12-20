@@ -585,6 +585,10 @@ impl InputManager {
         self.hook_thread.set_telemetry_connected(connected);
     }
 
+    pub fn set_external_view_active(&self, active: bool) {
+        self.hook_thread.set_external_view_active(active);
+    }
+
     pub fn start_recording(&self, target: RecordingTarget) {
         {
             let mut s = self.state.lock().unwrap();

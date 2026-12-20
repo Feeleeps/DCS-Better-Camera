@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.5
+
+### Fixes
+- **Silky-Smooth External Cameras (Fixes #2):** Switched aircraft-attached external views (`Rigid`, `Horizon`, `Orbit`) in `DCSBetterCamera.lua` from `F11` (`iCommandViewFree`) to **`F4` (`iCommandViewRear = 359`)** so DCS carries the camera with the aircraft inside C++ on the exact same simulation frame (zero judder and exact 6DOF offsets). World-locked `Free` and **Temp Static Camera** views remain on `F11`, switching cleanly between `F4` and `F11` as needed. Removed the legacy `extTrack` velocity prediction/extrapolation code and temporary `ExtDiag` logging.
+- **Reliable External Info Bar Auto-Hide:** Added a `+0.15s` settle delay and spaced the two `LCtrl+Y` (`iCommandInfoOnOff`) pulses `0.25s` apart so DCS reliably hides the bottom info bar on first external view.
+- **Fixed `Alt+O` Close Freeze & Post-Reload Hook Drop:** Isolated `WH_KEYBOARD_LL` / `WH_MOUSE_LL` onto a dedicated pure `GetMessageW` message-pump thread (separate from joystick/HID and DCS process polling) so Windows does not drop hooks during heavy DCS mission reloads, moved `im.stop()` / `u.stop()` teardown to `RunEvent::Exit`, and dispatched Win32 overlay/focus/opacity mutations onto Tauri's main thread (`run_on_main_thread`).
+- **Protected DCS Bookmarks Shortcuts:** Added `iCommandViewBookmarksMenu`, `iCommandViewBookmarksEditor`, and `iCommandViewPieMenu` to `skipNames` in `DCSBetterCameraHook.lua` so keybind conflict cleanup no longer unbinds them, and exported `iCommandViewRear` in `commands.lua`.
+- **Skipped Right-Click Replay in External View:** Suppressed `SmartMouseSwitchGate` click/hold replay for Right Mouse while actively in external view.
+
+### New Optional Feature
+- **Hide Top F4 Camera Bar (Single-Player Only):** Added an opt-in **Hide F4 top bar (SP only)** / **Restore F4 top bar** toggle to both **First-Time Setup (Step 2)** and the **Setup** page. Backs up `MenuBarBookmarksDialog.lua` to `Saved Games/Scripts/DCSBetterCamera/backups/`, auto-detects when a DCS update resets it so you can re-apply in one click, and stays **off by default** (editing a core DCS UI script may trip multiplayer Integrity Check).
+
 ## v1.0.4
 
 ### Fixes

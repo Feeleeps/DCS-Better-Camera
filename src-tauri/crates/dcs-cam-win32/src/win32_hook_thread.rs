@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -25,19 +25,21 @@ use windows_sys::Win32::System::Registry::{
     RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcessId, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, EnumWindows, GetAncestor, GetForegroundWindow,
-    GetWindowThreadProcessId, IsWindow, IsWindowVisible, PeekMessageW, SetForegroundWindow,
-    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WindowFromPoint, GA_ROOT, HHOOK,
-    KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PM_REMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL,
-    WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    CallNextHookEx, DispatchMessageW, EnumWindows, GetAncestor, GetForegroundWindow, GetMessageW,
+    GetWindowThreadProcessId, IsWindow, IsWindowVisible, PeekMessageW, PostThreadMessageW,
+    SetForegroundWindow, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
+    WindowFromPoint, GA_ROOT, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 use crate::smart_mouse::{SmartMouseEndAction, SmartMouseSwitchGate};
@@ -131,6 +133,7 @@ struct HookRuntime {
     recording_active: Arc<AtomicBool>,
     joy_wheel_suppressed: Arc<AtomicBool>,
     telemetry_connected: Arc<AtomicBool>,
+    external_view_active: Arc<AtomicBool>,
     typing_in_input: Arc<AtomicBool>,
     dcs_focused: AtomicBool,
     held_vks: Mutex<HashSet<u32>>,
@@ -157,7 +160,9 @@ fn current_runtime() -> Option<Arc<HookRuntime>> {
 pub struct Win32HookThread {
     runtime: Arc<HookRuntime>,
     running: Arc<AtomicBool>,
-    join_handle: Option<JoinHandle<()>>,
+    hook_thread_id: Arc<AtomicU32>,
+    hook_join_handle: Option<JoinHandle<()>>,
+    poll_join_handle: Option<JoinHandle<()>>,
 }
 
 impl Win32HookThread {
@@ -168,6 +173,7 @@ impl Win32HookThread {
             recording_active: Arc::new(AtomicBool::new(false)),
             joy_wheel_suppressed: Arc::new(AtomicBool::new(false)),
             telemetry_connected: Arc::new(AtomicBool::new(false)),
+            external_view_active: Arc::new(AtomicBool::new(false)),
             typing_in_input: Arc::new(AtomicBool::new(false)),
             dcs_focused: AtomicBool::new(false),
             held_vks: Mutex::new(HashSet::new()),
@@ -182,18 +188,29 @@ impl Win32HookThread {
         }
 
         let running = Arc::new(AtomicBool::new(true));
-        let rt_clone = Arc::clone(&runtime);
-        let run_clone = Arc::clone(&running);
+        let hook_thread_id = Arc::new(AtomicU32::new(0));
 
-        let join_handle = thread::Builder::new()
+        let rt_hook = Arc::clone(&runtime);
+        let run_hook = Arc::clone(&running);
+        let tid_hook = Arc::clone(&hook_thread_id);
+        let hook_join_handle = thread::Builder::new()
             .name("dcs-win32-hooks".to_string())
-            .spawn(move || run_hook_loop(rt_clone, run_clone))
+            .spawn(move || run_hook_pump(rt_hook, run_hook, tid_hook))
+            .ok();
+
+        let rt_poll = Arc::clone(&runtime);
+        let run_poll = Arc::clone(&running);
+        let poll_join_handle = thread::Builder::new()
+            .name("dcs-win32-poll".to_string())
+            .spawn(move || run_poll_loop(rt_poll, run_poll))
             .ok();
 
         Self {
             runtime,
             running,
-            join_handle,
+            hook_thread_id,
+            hook_join_handle,
+            poll_join_handle,
         }
     }
 
@@ -222,6 +239,21 @@ impl Win32HookThread {
         self.runtime
             .telemetry_connected
             .store(connected, Ordering::Relaxed);
+        if !connected {
+            self.runtime
+                .external_view_active
+                .store(false, Ordering::Relaxed);
+        }
+    }
+
+    pub fn set_external_view_active(&self, active: bool) {
+        let prev = self
+            .runtime
+            .external_view_active
+            .swap(active, Ordering::Relaxed);
+        if active && !prev {
+            abort_smart_mouse_safely(&self.runtime);
+        }
     }
 
     pub fn set_typing_in_input(&self, typing: bool) {
@@ -236,8 +268,17 @@ impl Win32HookThread {
     }
 
     pub fn stop(&mut self) {
-        self.running.store(false, Ordering::Relaxed);
-        if let Some(h) = self.join_handle.take() {
+        self.running.store(false, Ordering::SeqCst);
+        let tid = self.hook_thread_id.load(Ordering::SeqCst);
+        if tid != 0 {
+            unsafe {
+                PostThreadMessageW(tid, WM_QUIT, 0, 0);
+            }
+        }
+        if let Some(h) = self.hook_join_handle.take() {
+            let _ = h.join();
+        }
+        if let Some(h) = self.poll_join_handle.take() {
             let _ = h.join();
         }
         if let Ok(mut slot) = runtime_slot().lock() {
@@ -472,6 +513,11 @@ fn handle_mouse_button_event(
         let suppress = should_suppress_mouse_button(rt, btn, true, false);
         let cfg = rt.config.lock().unwrap().clone();
         if suppress && cfg.mouse_look_buttons.contains(&btn) && cfg.mouse_look_deadzone_px > 0.0 {
+            // In external view, suppress Right Mouse directly without smart-mouse click/hold replay
+            // so DCS F4 never receives a right-click that pops up the top Camera Bookmarks toolbar.
+            if btn == MouseBindButton::Right && rt.external_view_active.load(Ordering::Relaxed) {
+                return true;
+            }
             rt.smart_mouse_gate
                 .lock()
                 .unwrap()
@@ -928,10 +974,17 @@ impl JoyPollState {
     }
 }
 
-fn run_hook_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
+fn run_hook_pump(rt: Arc<HookRuntime>, running: Arc<AtomicBool>, hook_thread_id: Arc<AtomicU32>) {
     unsafe {
         let mut msg: MSG = std::mem::zeroed();
+        // Force creation of this thread's message queue before publishing its ID so WM_QUIT is never lost.
         PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+        hook_thread_id.store(GetCurrentThreadId(), Ordering::SeqCst);
+        if !running.load(Ordering::SeqCst) {
+            hook_thread_id.store(0, Ordering::SeqCst);
+            return;
+        }
+
         let hmod = GetModuleHandleW(std::ptr::null());
         let kb = SetWindowsHookExW(WH_KEYBOARD_LL, Some(kb_hook_proc), hmod, 0);
         let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), hmod, 0);
@@ -948,47 +1001,15 @@ fn run_hook_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
             },
         });
 
-        let mut joy_state = JoyPollState::new();
-        let mut tick_count: u64 = 0;
-        let mut prev_focused = false;
-        let mut prev_running = false;
-
-        while running.load(Ordering::Relaxed) {
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
+        // Dedicated pure message pump: never sleeps or performs joystick/process polling,
+        // preventing Windows LowLevelHooksTimeout from dropping hooks during DCS reloads.
+        while running.load(Ordering::SeqCst) {
+            let ret = GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0);
+            if ret <= 0 {
+                break;
             }
-
-            tick_count += 1;
-            let hold_btn = rt.smart_mouse_gate.lock().unwrap().tick(now_epoch_ms());
-            if let Some(btn) = hold_btn {
-                let _ = rt.tx.send(HookEvent::MouseUp(btn));
-                send_synthetic_mouse(btn, SyntheticMouseMode::Down);
-            }
-
-            if tick_count % 2 == 0 {
-                joy_state.poll(&rt.tx);
-            }
-            if tick_count % 15 == 0 {
-                let focused = check_foreground_dcs();
-                if focused != prev_focused {
-                    prev_focused = focused;
-                    rt.dcs_focused.store(focused, Ordering::Relaxed);
-                    if !focused {
-                        abort_smart_mouse_safely(&rt);
-                    }
-                    let _ = rt.tx.send(HookEvent::DcsFocus(focused));
-                }
-            }
-            if tick_count == 1 || tick_count % 125 == 0 {
-                let is_running = prev_focused || check_dcs_process_running();
-                if is_running != prev_running {
-                    prev_running = is_running;
-                    let _ = rt.tx.send(HookEvent::DcsRunning(is_running));
-                }
-            }
-
-            thread::sleep(Duration::from_millis(8));
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
 
         abort_smart_mouse_safely(&rt);
@@ -1000,6 +1021,47 @@ fn run_hook_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
         }
         KB_HOOK_HANDLE.store(0, Ordering::Relaxed);
         MOUSE_HOOK_HANDLE.store(0, Ordering::Relaxed);
+        hook_thread_id.store(0, Ordering::SeqCst);
+    }
+}
+
+fn run_poll_loop(rt: Arc<HookRuntime>, running: Arc<AtomicBool>) {
+    let mut joy_state = JoyPollState::new();
+    let mut tick_count: u64 = 0;
+    let mut prev_focused = false;
+    let mut prev_running = false;
+
+    while running.load(Ordering::Relaxed) {
+        tick_count += 1;
+        let hold_btn = rt.smart_mouse_gate.lock().unwrap().tick(now_epoch_ms());
+        if let Some(btn) = hold_btn {
+            let _ = rt.tx.send(HookEvent::MouseUp(btn));
+            send_synthetic_mouse(btn, SyntheticMouseMode::Down);
+        }
+
+        if tick_count % 2 == 0 {
+            joy_state.poll(&rt.tx);
+        }
+        if tick_count % 15 == 0 {
+            let focused = check_foreground_dcs();
+            if focused != prev_focused {
+                prev_focused = focused;
+                rt.dcs_focused.store(focused, Ordering::Relaxed);
+                if !focused {
+                    abort_smart_mouse_safely(&rt);
+                }
+                let _ = rt.tx.send(HookEvent::DcsFocus(focused));
+            }
+        }
+        if tick_count == 1 || tick_count % 125 == 0 {
+            let is_running = prev_focused || check_dcs_process_running();
+            if is_running != prev_running {
+                prev_running = is_running;
+                let _ = rt.tx.send(HookEvent::DcsRunning(is_running));
+            }
+        }
+
+        thread::sleep(Duration::from_millis(8));
     }
 }
 
@@ -1041,6 +1103,7 @@ mod tests {
             recording_active: Arc::new(AtomicBool::new(false)),
             joy_wheel_suppressed: Arc::new(AtomicBool::new(false)),
             telemetry_connected: Arc::new(AtomicBool::new(false)),
+            external_view_active: Arc::new(AtomicBool::new(false)),
             typing_in_input: Arc::new(AtomicBool::new(false)),
             dcs_focused: AtomicBool::new(true),
             held_vks: Mutex::new(HashSet::new()),

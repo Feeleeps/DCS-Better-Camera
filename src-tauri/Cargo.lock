@@ -637,7 +637,7 @@ dependencies = [
 
 [[package]]
 name = "dcs-better-camera"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "dcs-cam-core",
  "dcs-cam-win32",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "dcs-cam-core"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "dcs-cam-win32"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "dcs-cam-core",
  "serde",

@@ -566,6 +566,8 @@ pub struct DcsInstallation {
     pub camera_keys_backup_exists: bool,
     pub camera_keys_ready: bool,
     pub cockpit_range_expanded: bool,
+    pub bookmarks_bar_hidden: bool,
+    pub bookmarks_bar_patch_available: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

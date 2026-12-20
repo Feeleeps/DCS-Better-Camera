@@ -483,6 +483,154 @@ pub fn restore_cockpit_range(dcs_saved_games_dir: &Path) -> Result<bool, String>
     Ok(restored)
 }
 
+const BOOKMARKS_BAR_MARKER: &str = "-- DCSBetterCamera Hidden Bookmarks Bar";
+
+fn find_bookmarks_dialog_path(dcs_saved_games_dir: &Path) -> Option<PathBuf> {
+    let roots = discover_dcs_root_candidates(None, &dcs_saved_games_dir.to_string_lossy());
+    for r in roots {
+        let p = r
+            .join("Scripts")
+            .join("UI")
+            .join("View")
+            .join("MenuBarBookmarksDialog.lua");
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn bookmarks_backup_path(dcs_saved_games_dir: &Path) -> PathBuf {
+    dcs_saved_games_dir
+        .join("Scripts")
+        .join("DCSBetterCamera")
+        .join("backups")
+        .join("MenuBarBookmarksDialog.lua.bak")
+}
+
+fn is_bookmarks_bar_content_patched(content: &str) -> bool {
+    if content.contains(BOOKMARKS_BAR_MARKER) {
+        return true;
+    }
+    let re_show = Regex::new(
+        r"local\s+function\s+show\s*\(\s*\)\s+window_:setVisible\s*\(\s*false\s*\)\s+end",
+    )
+    .unwrap();
+    let re_set = Regex::new(
+        r"local\s+function\s+setVisible\s*\(\s*state\s*\)\s+window_:setVisible\s*\(\s*false\s*\)\s+end",
+    )
+    .unwrap();
+    re_show.is_match(content) && re_set.is_match(content)
+}
+
+fn apply_bookmarks_bar_patch_to_file(dialog_path: &Path, backup_path: &Path) -> Result<bool, String> {
+    let raw = fs::read_to_string(dialog_path)
+        .map_err(|e| format!("Failed to read {}: {e}", dialog_path.display()))?;
+    if is_bookmarks_bar_content_patched(&raw) {
+        return Ok(true);
+    }
+
+    if let Some(parent) = backup_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    // Always refresh backup with the latest unpatched stock copy (e.g. after a DCS update).
+    fs::write(backup_path, &raw)
+        .map_err(|e| format!("Failed to back up MenuBarBookmarksDialog.lua: {e}"))?;
+
+    let re_show =
+        Regex::new(r"(local\s+function\s+show\s*\(\s*\)\s+window_:setVisible\s*\(\s*)true(\s*\))")
+            .unwrap();
+    let re_set = Regex::new(
+        r"(local\s+function\s+setVisible\s*\(\s*state\s*\)\s+window_:setVisible\s*\(\s*)state(\s*\))",
+    )
+    .unwrap();
+
+    if !re_show.is_match(&raw) || !re_set.is_match(&raw) {
+        return Err(
+            "MenuBarBookmarksDialog.lua format was not recognized (DCS may have changed it)."
+                .to_string(),
+        );
+    }
+
+    let s1 = re_show.replace(&raw, "${1}false${2}");
+    let s2 = re_set.replace(&s1, "${1}false${2}");
+    let updated = format!("{BOOKMARKS_BAR_MARKER}\n{s2}");
+    fs::write(dialog_path, updated).map_err(|e| {
+        format!(
+            "Failed to write {} (close DCS or check folder permissions): {e}",
+            dialog_path.display()
+        )
+    })?;
+    Ok(true)
+}
+
+fn revert_bookmarks_bar_patch_on_file(dialog_path: &Path, backup_path: &Path) -> Result<bool, String> {
+    if backup_path.exists() {
+        let bak = fs::read_to_string(backup_path).map_err(|e| e.to_string())?;
+        fs::write(dialog_path, bak).map_err(|e| {
+            format!(
+                "Failed to restore {} (close DCS or check folder permissions): {e}",
+                dialog_path.display()
+            )
+        })?;
+        let _ = fs::remove_file(backup_path);
+        return Ok(true);
+    }
+
+    let raw = fs::read_to_string(dialog_path)
+        .map_err(|e| format!("Failed to read {}: {e}", dialog_path.display()))?;
+    if !is_bookmarks_bar_content_patched(&raw) {
+        return Ok(false);
+    }
+
+    let stripped = raw
+        .strip_prefix(&format!("{BOOKMARKS_BAR_MARKER}\r\n"))
+        .or_else(|| raw.strip_prefix(&format!("{BOOKMARKS_BAR_MARKER}\n")))
+        .unwrap_or(&raw);
+    let re_show =
+        Regex::new(r"(local\s+function\s+show\s*\(\s*\)\s+window_:setVisible\s*\(\s*)false(\s*\))")
+            .unwrap();
+    let re_set = Regex::new(
+        r"(local\s+function\s+setVisible\s*\(\s*state\s*\)\s+window_:setVisible\s*\(\s*)false(\s*\))",
+    )
+    .unwrap();
+    let s1 = re_show.replace(stripped, "${1}true${2}");
+    let s2 = re_set.replace(&s1, "${1}state${2}");
+    fs::write(dialog_path, s2.as_ref()).map_err(|e| {
+        format!(
+            "Failed to restore {} (close DCS or check folder permissions): {e}",
+            dialog_path.display()
+        )
+    })?;
+    Ok(true)
+}
+
+pub fn get_bookmarks_bar_patch_status(dcs_saved_games_dir: &Path) -> (bool, bool) {
+    let Some(dialog_path) = find_bookmarks_dialog_path(dcs_saved_games_dir) else {
+        return (false, false);
+    };
+    let hidden = fs::read_to_string(&dialog_path)
+        .map(|s| is_bookmarks_bar_content_patched(&s))
+        .unwrap_or(false);
+    (hidden, true)
+}
+
+pub fn hide_bookmarks_bar(dcs_saved_games_dir: &Path) -> Result<bool, String> {
+    let dialog_path = find_bookmarks_dialog_path(dcs_saved_games_dir).ok_or_else(|| {
+        "Could not locate DCS Scripts/UI/View/MenuBarBookmarksDialog.lua".to_string()
+    })?;
+    let backup_path = bookmarks_backup_path(dcs_saved_games_dir);
+    apply_bookmarks_bar_patch_to_file(&dialog_path, &backup_path)
+}
+
+pub fn restore_bookmarks_bar(dcs_saved_games_dir: &Path) -> Result<bool, String> {
+    let dialog_path = find_bookmarks_dialog_path(dcs_saved_games_dir).ok_or_else(|| {
+        "Could not locate DCS Scripts/UI/View/MenuBarBookmarksDialog.lua".to_string()
+    })?;
+    let backup_path = bookmarks_backup_path(dcs_saved_games_dir);
+    revert_bookmarks_bar_patch_on_file(&dialog_path, &backup_path)
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -534,5 +682,51 @@ mod tests {
         assert_eq!(a10.yaw_max, 200.0);
         let mig = try_parse_from_server_lua(server_lua, "MiG-29A").unwrap();
         assert!((mig.x_max - 0.45).abs() < 1e-6);
+    }
+
+    #[test]
+    fn patches_reapplies_after_update_and_restores_bookmarks_bar() {
+        let dir = std::env::temp_dir().join(format!(
+            "dcs_bc_bm_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let dialog = dir.join("MenuBarBookmarksDialog.lua");
+        let backup = dir.join("MenuBarBookmarksDialog.lua.bak");
+        let stock = "local function show()\n\twindow_:setVisible(true)\nend\n\nlocal function hide()\n\twindow_:setVisible(false)\nend\n\nlocal function setVisible(state)\n\twindow_:setVisible(state)\nend\n";
+        fs::write(&dialog, stock).unwrap();
+
+        assert!(!is_bookmarks_bar_content_patched(&fs::read_to_string(&dialog).unwrap()));
+        assert!(apply_bookmarks_bar_patch_to_file(&dialog, &backup).unwrap());
+        let patched = fs::read_to_string(&dialog).unwrap();
+        assert!(is_bookmarks_bar_content_patched(&patched));
+        assert!(backup.exists());
+
+        // Simulate a DCS update overwriting the file with a slightly newer stock version.
+        let stock_v2 = format!("-- DCS v2\n{stock}");
+        fs::write(&dialog, &stock_v2).unwrap();
+        assert!(!is_bookmarks_bar_content_patched(&fs::read_to_string(&dialog).unwrap()));
+        assert!(apply_bookmarks_bar_patch_to_file(&dialog, &backup).unwrap());
+        assert!(is_bookmarks_bar_content_patched(&fs::read_to_string(&dialog).unwrap()));
+        assert_eq!(fs::read_to_string(&backup).unwrap(), stock_v2);
+
+        // Restoring puts the v2 stock file back and deletes the backup.
+        assert!(revert_bookmarks_bar_patch_on_file(&dialog, &backup).unwrap());
+        assert_eq!(fs::read_to_string(&dialog).unwrap(), stock_v2);
+        assert!(!backup.exists());
+
+        // Reverting a manually patched file without a backup also restores cleanly.
+        let manual_patched = stock
+            .replace("window_:setVisible(true)", "window_:setVisible(false)")
+            .replace("window_:setVisible(state)", "window_:setVisible(false)");
+        fs::write(&dialog, &manual_patched).unwrap();
+        assert!(is_bookmarks_bar_content_patched(&manual_patched));
+        assert!(revert_bookmarks_bar_patch_on_file(&dialog, &backup).unwrap());
+        assert_eq!(fs::read_to_string(&dialog).unwrap(), stock);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

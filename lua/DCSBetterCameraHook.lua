@@ -44,6 +44,9 @@ local function writeCameraKeysFile(actions, dir)
         iCommandViewInfoControlPanelOnOff = true,
         iCommandViewCoordinatesInLinearUnits = true,
         iCommandViewHUDOnlyOnOff = true,
+        iCommandViewBookmarksMenu = true,
+        iCommandViewBookmarksEditor = true,
+        iCommandViewPieMenu = true,
     }
 
     local entries = {}
@@ -190,6 +193,7 @@ local function writeCommandsFile()
     local keys = {
         'iCommandViewCockpit',
         'iCommandViewExternal',
+        'iCommandViewRear',
         'iCommandViewFree',
         'iCommandViewObject',
         'iCommandViewTower',
@@ -221,6 +225,7 @@ local function writeCommandsFile()
         'iCommandViewExternalZoomOut',
         'iCommandViewExternalZoomOutStop',
         'iCommandViewExternalZoomDefault',
+        'iCommandViewBookmarksMenu',
         'iCommandInfoOnOff',
     }
 

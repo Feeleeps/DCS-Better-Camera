@@ -23,7 +23,9 @@ end
 local cmdIds = {
     iCommandViewCockpit = 7,
     iCommandViewExternal = 8,
+    iCommandViewRear = 359,
     iCommandViewFree = 16,
+    iCommandViewBookmarksMenu = 1711,
     iCommandViewHorizontalAbs = 2010,
     iCommandViewVerticalAbs = 2011,
     iCommandViewZoomAbs = 2012,
@@ -452,20 +454,6 @@ local state = {
     extZoomDir = 0,
     extNeedsReset = false,
     extResetWaitUntil = 0,
-    extTrack = {
-        initialized = false,
-        aircraftName = nil,
-        pos = { x = 0, y = 0, z = 0 },
-        vel = { x = 0, y = 0, z = 0 },
-        lastRawPos = { x = 0, y = 0, z = 0 },
-        anchorPos = { x = 0, y = 0, z = 0 },
-        anchorWall = 0,
-        smoothModelDt = 0.016,
-        lastModelDt = 0.0,
-        lastUpdatedWall = 0,
-        diagLeft = 0,
-        beforePos = nil
-    },
     autoHideExternalInfoBar = true,
     extInfoBarHiddenOnce = false,
     extInfoBarPulsesLeft = 0,
@@ -701,12 +689,11 @@ local function stepExternalZoom(dt, targetFov, now)
     state.extZoomDir = wantDir
 end
 
-local function switchDcsView(mode, now)
+local function switchDcsView(mode, now, attachMode)
     if not LoSetCommand then return end
     if mode == "internal" then
         stopExternalZoom()
         state.extNeedsReset = false
-        state.extTrack.initialized = false
         if cmdIds.iCommandViewPitCameraMoveStop then
             pcall(LoSetCommand, cmdIds.iCommandViewPitCameraMoveStop)
         end
@@ -722,11 +709,18 @@ local function switchDcsView(mode, now)
         state.extNeedsReset = true
         state.extResetWaitUntil = 0
         state.extFov = EXT_FOV_DEFAULT
-        state.extTrack.diagLeft = 15
-        LoSetCommand(cmdIds.iCommandViewFree or 16)
-        -- Wait briefly so DCS switches to F11 Free Camera before 338 reset & LoSetCameraPosition run
-        state.f11ReadyTime = (now or 0) + 0.22
-        dcsLog("Switched view -> External (F11)")
+        if attachMode == "free" then
+            LoSetCommand(cmdIds.iCommandViewFree or 16)
+            state.f11ReadyTime = (now or 0) + 0.22
+            dcsLog("Switched view -> External Free (F11)")
+        else
+            -- Use F4 (iCommandViewRear) for aircraft-attached external views so DCS carries
+            -- the camera with the aircraft in C++ on the same simulation step (zero judder)
+            -- while honoring exact 6DOF offsets for rigid, horizon, and orbit presets.
+            LoSetCommand(cmdIds.iCommandViewRear or 359)
+            state.f11ReadyTime = (now or 0) + 0.22
+            dcsLog("Switched view -> External Attached (F4)")
+        end
     end
 end
 
@@ -773,114 +767,6 @@ local function applyInternalCockpitCommands(pose, now)
     end
 end
 
-local function getTrackedExternalSelfData(selfData, now, dt)
-    local raw = selfData and selfData.Position
-    if not raw then
-        return selfData
-    end
-    local tr = state.extTrack
-    local acName = selfData.Name or "Unknown"
-    local wallDt = clamp(dt or 0.016, 0.0005, 0.05)
-    local modelDt = tr.lastModelDt or 0
-
-    local okVel, vecVel = false, nil
-    if LoGetVectorVelocity then
-        okVel, vecVel = pcall(LoGetVectorVelocity)
-    end
-    local vx, vy, vz = 0, 0, 0
-    local hasVecVel = okVel and type(vecVel) == "table" and isFinite(vecVel.x) and isFinite(vecVel.y) and isFinite(vecVel.z)
-    if hasVecVel then
-        vx, vy, vz = vecVel.x, vecVel.y, vecVel.z
-    elseif tr.initialized and modelDt > 1e-6 then
-        local invDt = 1.0 / clamp(modelDt, 0.001, 0.05)
-        vx = (raw.x - tr.lastRawPos.x) * invDt
-        vy = (raw.y - tr.lastRawPos.y) * invDt
-        vz = (raw.z - tr.lastRawPos.z) * invDt
-    end
-
-    local dxGap = raw.x - tr.pos.x
-    local dyGap = raw.y - tr.pos.y
-    local dzGap = raw.z - tr.pos.z
-    local distFromTrack = math.sqrt(dxGap * dxGap + dyGap * dyGap + dzGap * dzGap)
-
-    if not tr.initialized
-        or tr.aircraftName ~= acName
-        or (now - (tr.lastUpdatedWall or 0)) > 0.15
-        or distFromTrack > 50.0
-    then
-        tr.initialized = true
-        tr.aircraftName = acName
-        tr.pos.x, tr.pos.y, tr.pos.z = raw.x, raw.y, raw.z
-        tr.anchorPos.x, tr.anchorPos.y, tr.anchorPos.z = raw.x, raw.y, raw.z
-        tr.vel.x, tr.vel.y, tr.vel.z = vx, vy, vz
-        tr.lastRawPos.x, tr.lastRawPos.y, tr.lastRawPos.z = raw.x, raw.y, raw.z
-        tr.anchorWall = now
-        tr.smoothModelDt = wallDt
-        tr.lastUpdatedWall = now
-        return selfData
-    end
-
-    local rawStepX = raw.x - tr.lastRawPos.x
-    local rawStepY = raw.y - tr.lastRawPos.y
-    local rawStepZ = raw.z - tr.lastRawPos.z
-    local rawStep = math.sqrt(rawStepX * rawStepX + rawStepY * rawStepY + rawStepZ * rawStepZ)
-
-    tr.lastRawPos.x, tr.lastRawPos.y, tr.lastRawPos.z = raw.x, raw.y, raw.z
-    tr.lastUpdatedWall = now
-
-    if state.paused then
-        tr.anchorPos.x, tr.anchorPos.y, tr.anchorPos.z = raw.x, raw.y, raw.z
-        tr.pos.x, tr.pos.y, tr.pos.z = raw.x, raw.y, raw.z
-        tr.vel.x, tr.vel.y, tr.vel.z = 0, 0, 0
-        tr.anchorWall = now
-        return selfData
-    end
-
-    if hasVecVel then
-        tr.vel.x, tr.vel.y, tr.vel.z = vx, vy, vz
-    elseif modelDt > 1e-6 then
-        local vAlpha = 1 - math.exp(-wallDt / 0.015)
-        tr.vel.x = tr.vel.x + (vx - tr.vel.x) * vAlpha
-        tr.vel.y = tr.vel.y + (vy - tr.vel.y) * vAlpha
-        tr.vel.z = tr.vel.z + (vz - tr.vel.z) * vAlpha
-    end
-
-    local leadDt
-    if modelDt > 1e-6 then
-        -- Model stepped cleanly: re-anchor to exact sim state (zero rubber-band spring)
-        local clampedSimDt = clamp(modelDt, 0.001, 0.05)
-        tr.smoothModelDt = tr.smoothModelDt + (clampedSimDt - tr.smoothModelDt) * clamp(wallDt / 0.25, 0.02, 0.25)
-        tr.anchorPos.x, tr.anchorPos.y, tr.anchorPos.z = raw.x, raw.y, raw.z
-        tr.anchorWall = now
-        leadDt = clampedSimDt
-    else
-        -- Render frame ran between simulation ticks (<80ms pause window): extrapolate smoothly
-        local sinceAnchor = clamp(now - (tr.anchorWall or now), 0, 0.08)
-        leadDt = sinceAnchor + tr.smoothModelDt
-    end
-
-    tr.pos.x = tr.anchorPos.x + tr.vel.x * leadDt
-    tr.pos.y = tr.anchorPos.y + tr.vel.y * leadDt
-    tr.pos.z = tr.anchorPos.z + tr.vel.z * leadDt
-
-    if tr.diagLeft and tr.diagLeft > 0 then
-        tr.beforePos = { x = raw.x, y = raw.y, z = raw.z }
-        local speed = math.sqrt(tr.vel.x * tr.vel.x + tr.vel.y * tr.vel.y + tr.vel.z * tr.vel.z)
-        dcsLog(string.format(
-            "ExtDiag#%d wallDt=%.4f modelDt=%.4f leadDt=%.4f rawStep=%.3f spd=%.1f",
-            16 - tr.diagLeft, wallDt, modelDt, leadDt, rawStep, speed
-        ))
-    end
-
-    return {
-        Position = tr.pos,
-        Heading = selfData.Heading,
-        Pitch = selfData.Pitch,
-        Bank = selfData.Bank,
-        Name = selfData.Name
-    }
-end
-
 local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
     if now < state.f11ReadyTime then
         return
@@ -894,8 +780,7 @@ local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
         return
     end
 
-    local trackedAc = (attachMode == "free") and selfData or getTrackedExternalSelfData(selfData, now, dt)
-    local worldPos = localToWorldPose(trackedAc, pose, "external", attachMode)
+    local worldPos = localToWorldPose(selfData, pose, "external", attachMode)
     if not (isFinite(worldPos.p.x) and isFinite(worldPos.p.y) and isFinite(worldPos.p.z)) then
         return
     end
@@ -922,15 +807,16 @@ local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
         if not state.extInfoBarHiddenOnce then
             state.extInfoBarHiddenOnce = true
             state.extInfoBarPulsesLeft = 2
-            state.extInfoBarNextPulseAt = now or 0
+            -- Give DCS a short settle after entering external view before toggling InfoOnOff
+            state.extInfoBarNextPulseAt = (now or 0) + 0.15
         end
         if state.extInfoBarPulsesLeft > 0 and (not now or now >= (state.extInfoBarNextPulseAt or 0)) then
             pcall(LoSetCommand, cmdIds.iCommandInfoOnOff)
+            local pulseNum = 3 - state.extInfoBarPulsesLeft
             state.extInfoBarPulsesLeft = state.extInfoBarPulsesLeft - 1
-            state.extInfoBarNextPulseAt = (now or 0) + 0.08
-            if state.extInfoBarPulsesLeft == 0 then
-                dcsLog("Auto-hid external info bar (2x InfoOnOff per flight)")
-            end
+            -- Space the two LCtrl+Y pulses (0.25s) so DCS reliably steps Full -> Minimal -> Off
+            state.extInfoBarNextPulseAt = (now or 0) + 0.25
+            dcsLog(string.format("Auto-hide external info bar pulse %d/2 (InfoOnOff)", pulseNum))
         end
     end
     local zoomTargetFov = (state.transition and state.transition.targetPose and state.transition.targetPose.fov) or pose.fov
@@ -993,7 +879,7 @@ local function handleMessage(msg, now)
         if modeChanged or leavingNative then
             state.activeMode = newMode
             state.attachMode = newAttach
-            switchDcsView(newMode, now)
+            switchDcsView(newMode, now, newAttach)
             if newMode == "external" and newAttach == "free" then
                 ensureFreeWorldPose(targetPose)
             end
@@ -1003,9 +889,14 @@ local function handleMessage(msg, now)
                 state.headtrackerHandoff = true
             end
         elseif newMode == "external" and newAttach ~= state.attachMode then
-            -- Already in F11 External: switch attach coordinate basis cleanly without re-firing F11 or 338 reset
+            -- Switch coordinate basis cleanly; only re-fire view command when crossing F4 <-> F11
+            local wasFree = (state.attachMode == "free")
+            local isFree = (newAttach == "free")
             state.activeMode = newMode
             state.attachMode = newAttach
+            if wasFree ~= isFree then
+                switchDcsView("external", now, newAttach)
+            end
             if newAttach == "free" then
                 ensureFreeWorldPose(targetPose)
             end
@@ -1037,13 +928,15 @@ local function handleMessage(msg, now)
         end
     elseif mtype == "set_pose" then
         local newMode = msg.mode or state.activeMode
+        local newAttach = msg.attachMode or state.attachMode
         local leavingNative = (state.nativeView ~= nil) or (not state.overrideActive)
+        local crossingFree = (newMode == "external") and ((newAttach == "free") ~= (state.attachMode == "free"))
         state.nativeView = nil
-        if newMode ~= state.activeMode or leavingNative then
+        state.attachMode = newAttach
+        if newMode ~= state.activeMode or leavingNative or crossingFree then
             state.activeMode = newMode
-            switchDcsView(newMode, now)
+            switchDcsView(newMode, now, newAttach)
         end
-        state.attachMode = msg.attachMode or state.attachMode
         state.minFov = msg.minFov or state.minFov
         state.maxFov = msg.maxFov or state.maxFov
         if type(msg.autoHideExternalInfoBar) == "boolean" then
@@ -1063,7 +956,7 @@ local function handleMessage(msg, now)
     elseif mtype == "drop_static_cam" then
         local selfData = LoGetSelfData and LoGetSelfData() or nil
         if selfData and selfData.Position then
-            local wasExternal = (state.activeMode == "external")
+            local wasFreeExternal = (state.activeMode == "external" and state.attachMode == "free")
             local leavingNative = (state.nativeView ~= nil) or (not state.overrideActive)
             state.minFov = msg.minFov or state.minFov
             state.maxFov = msg.maxFov or state.maxFov
@@ -1082,8 +975,8 @@ local function handleMessage(msg, now)
             state.attachMode = "free"
             state.presetPose = clonePose(staticPose)
             state.pose = clonePose(staticPose)
-            if not wasExternal or leavingNative then
-                switchDcsView("external", now)
+            if not wasFreeExternal or leavingNative then
+                switchDcsView("external", now, "free")
             end
             sendTelemetry(now)
             dcsLog("Dropped temporary static world camera behind/above aircraft tail")
@@ -1101,7 +994,6 @@ local function handleMessage(msg, now)
             f12 = cmdIds.iCommandViewStatic or 150,
         }
         stopExternalZoom()
-        state.extTrack.initialized = false
         state.transition = nil
         state.vel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
         state.targetVel = { vx = 0, vy = 0, vz = 0, dyaw = 0, dpitch = 0, droll = 0, dzoom = 0 }
@@ -1120,7 +1012,7 @@ local function handleMessage(msg, now)
         state.nativeView = nil
         state.overrideActive = true
         if leavingNative then
-            switchDcsView(state.activeMode, now)
+            switchDcsView(state.activeMode, now, state.attachMode)
         end
         if state.headtrackerHandoff then
             state.headtrackerHandoff = false
@@ -1176,7 +1068,7 @@ local function handleMessage(msg, now)
         else
             stopExternalZoom()
             if leavingNative then
-                switchDcsView("external", now)
+                switchDcsView("external", now, state.attachMode)
             else
                 state.extNeedsReset = true
             end
@@ -1732,7 +1624,6 @@ function LuaExportStart()
         state.lastModelTime = -1
         state.lastModelAdvanceWall = state.lastWallTime
         state.paused = false
-        state.extTrack.initialized = false
         state.extInfoBarHiddenOnce = false
         state.extInfoBarPulsesLeft = 0
         state.extInfoBarNextPulseAt = 0
@@ -1767,15 +1658,12 @@ function LuaExportBeforeNextFrame()
     if state.lastModelTime < 0 then
         state.lastModelTime = modelTime
         state.lastModelAdvanceWall = now
-        state.extTrack.lastModelDt = dt
         state.paused = false
     elseif math.abs(modelTime - state.lastModelTime) >= 1e-6 then
-        state.extTrack.lastModelDt = math.max(0, modelTime - state.lastModelTime)
         state.lastModelTime = modelTime
         state.lastModelAdvanceWall = now
         state.paused = false
     else
-        state.extTrack.lastModelDt = 0
         state.paused = (now - (state.lastModelAdvanceWall or now)) >= 0.08
     end
 
@@ -1789,19 +1677,6 @@ end
 
 function LuaExportAfterNextFrame()
     if prevAfter then pcall(prevAfter) end
-    local tr = state.extTrack
-    if tr.diagLeft and tr.diagLeft > 0 and tr.beforePos then
-        local sd = LoGetSelfData and LoGetSelfData() or nil
-        if sd and sd.Position then
-            local dx = sd.Position.x - tr.beforePos.x
-            local dy = sd.Position.y - tr.beforePos.y
-            local dz = sd.Position.z - tr.beforePos.z
-            local step = math.sqrt(dx * dx + dy * dy + dz * dz)
-            dcsLog(string.format("ExtDiagAfter#%d afterStep=%.3f modelTime=%.4f", 16 - tr.diagLeft, step, LoGetModelTime and LoGetModelTime() or 0))
-        end
-        tr.beforePos = nil
-        tr.diagLeft = tr.diagLeft - 1
-    end
 end
 
 function LuaExportStop()

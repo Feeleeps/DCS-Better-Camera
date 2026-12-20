@@ -113,6 +113,40 @@ export const SetupPage: React.FC = () => {
     }
   };
 
+  const handleHideBookmarksBar = async (dcsPath: string) => {
+    setBusyPath(dcsPath);
+    setStatusMessage(null);
+    try {
+      await window.dcsCam.hideBookmarksBar(dcsPath);
+      setStatusMessage(
+        'Hidden the top F4 camera toolbar in DCS (single-player / non-IC patch, original backed up). Restart DCS World for it to take effect. Re-apply here after DCS updates.'
+      );
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error ? err.message : 'Failed to hide F4 top camera toolbar'
+      );
+    } finally {
+      setBusyPath(null);
+    }
+  };
+
+  const handleRestoreBookmarksBar = async (dcsPath: string) => {
+    setBusyPath(dcsPath);
+    setStatusMessage(null);
+    try {
+      await window.dcsCam.restoreBookmarksBar(dcsPath);
+      setStatusMessage(
+        'Restored original DCS MenuBarBookmarksDialog.lua (safe for multiplayer Integrity Check). Restart DCS World for it to take effect.'
+      );
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error ? err.message : 'Failed to restore F4 top camera toolbar'
+      );
+    } finally {
+      setBusyPath(null);
+    }
+  };
+
   return (
     <div className="flex-1 overflow-y-auto p-6 bg-[#141415]">
       <div className="max-w-3xl mx-auto space-y-4">
@@ -243,9 +277,32 @@ export const SetupPage: React.FC = () => {
                               Expand cockpit range
                             </button>
                           )}
+                          {inst.bookmarksBarHidden ? (
+                            <button
+                              disabled={busyPath === inst.path || !inst.bookmarksBarPatchAvailable}
+                              onClick={() => handleRestoreBookmarksBar(inst.path)}
+                              title="Restores the original DCS MenuBarBookmarksDialog.lua (safe for multiplayer Integrity Check)"
+                              className="px-2.5 py-1 rounded-[6px] bg-[#4CC38A]/10 hover:bg-[#4CC38A]/20 text-[#4CC38A] border border-[#4CC38A]/30 text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
+                            >
+                              Restore F4 top bar
+                            </button>
+                          ) : (
+                            <button
+                              disabled={busyPath === inst.path || !inst.bookmarksBarPatchAvailable}
+                              onClick={() => handleHideBookmarksBar(inst.path)}
+                              title={
+                                inst.bookmarksBarPatchAvailable
+                                  ? 'Single-player only: patches DCS MenuBarBookmarksDialog.lua to hide the grey toolbar in F4. May trip multiplayer Integrity Check and resets after DCS updates.'
+                                  : 'Could not locate DCS Scripts/UI/View/MenuBarBookmarksDialog.lua'
+                              }
+                              className="px-2.5 py-1 rounded-[6px] bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1] text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
+                            >
+                              Hide F4 top bar (SP only)
+                            </button>
+                          )}
                         </div>
                         <p className="text-[11px] text-[#85858B]">
-                          DCS loads input and View.lua files on startup — restart DCS after changing keys or cockpit range.
+                          Restart DCS after changing keys, cockpit range, or the F4 top bar. The F4 top bar option edits a core DCS file (may trip multiplayer Integrity Check) and should be re-applied here after DCS updates.
                         </p>
                       </div>
                     )}

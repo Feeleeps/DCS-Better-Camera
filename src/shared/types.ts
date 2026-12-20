@@ -257,6 +257,8 @@ export interface DcsInstallation {
   cameraKeysBackupExists: boolean;
   cameraKeysReady: boolean;
   cockpitRangeExpanded: boolean;
+  bookmarksBarHidden: boolean;
+  bookmarksBarPatchAvailable: boolean;
 }
 
 export interface BindingConflict {
@@ -417,6 +419,8 @@ export interface DcsCamApi {
   restoreDcsCameraKeys: (dcsPath: string) => Promise<{ restoredCount: number }>;
   expandCockpitRange: (dcsPath: string) => Promise<{ expanded: boolean }>;
   restoreCockpitRange: (dcsPath: string) => Promise<{ restored: boolean }>;
+  hideBookmarksBar: (dcsPath: string) => Promise<{ hidden: boolean }>;
+  restoreBookmarksBar: (dcsPath: string) => Promise<{ restored: boolean }>;
   browseDcsPath: () => Promise<string | null>;
   toggleOverlay: (force?: boolean) => Promise<boolean>;
   windowControl: (action: 'minimize' | 'maximize' | 'close') => Promise<void>;

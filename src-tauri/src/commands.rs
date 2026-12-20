@@ -1,6 +1,8 @@
 use dcs_cam_core::dcs_installer::{detect_installations, install_dcs_script, uninstall_dcs_script};
 use dcs_cam_core::dcs_key_unbinder::{restore_camera_keys, unbind_camera_keys};
-use dcs_cam_core::dcs_view_limits::{expand_cockpit_range, restore_cockpit_range};
+use dcs_cam_core::dcs_view_limits::{
+    expand_cockpit_range, hide_bookmarks_bar, restore_bookmarks_bar, restore_cockpit_range,
+};
 use dcs_cam_core::profile_codec::preview_imported_profile;
 use dcs_cam_core::snap_views::import_snap_views_for_aircraft;
 use dcs_cam_core::types::{
@@ -90,6 +92,18 @@ pub struct ExpandRangeResult {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreRangeResult {
+    pub restored: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HideBookmarksBarResult {
+    pub hidden: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreBookmarksBarResult {
     pub restored: bool,
 }
 
@@ -734,6 +748,30 @@ pub fn dcs_restore_cockpit_range(
     state.invalidate_dcs_caches(true, false);
     state.broadcast_state(&app);
     Ok(RestoreRangeResult { restored })
+}
+
+#[tauri::command]
+pub fn dcs_hide_bookmarks_bar(
+    app: AppHandle,
+    state: State<'_, Arc<RuntimeState>>,
+    dcs_path: String,
+) -> Result<HideBookmarksBarResult, String> {
+    let hidden = hide_bookmarks_bar(Path::new(&dcs_path))?;
+    state.invalidate_dcs_caches(true, false);
+    state.broadcast_state(&app);
+    Ok(HideBookmarksBarResult { hidden })
+}
+
+#[tauri::command]
+pub fn dcs_restore_bookmarks_bar(
+    app: AppHandle,
+    state: State<'_, Arc<RuntimeState>>,
+    dcs_path: String,
+) -> Result<RestoreBookmarksBarResult, String> {
+    let restored = restore_bookmarks_bar(Path::new(&dcs_path))?;
+    state.invalidate_dcs_caches(true, false);
+    state.broadcast_state(&app);
+    Ok(RestoreBookmarksBarResult { restored })
 }
 
 #[tauri::command]

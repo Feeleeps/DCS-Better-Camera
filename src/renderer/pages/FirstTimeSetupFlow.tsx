@@ -361,6 +361,41 @@ export const FirstTimeSetupFlow: React.FC = () => {
                       {activeInstall.cameraKeysUnbound ? 'Unbound' : 'Unbind keys'}
                     </button>
                   </div>
+
+                  <div className="p-4 rounded-xl bg-[#141415] border border-[#EDEDED]/[0.08] flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-xs font-medium text-[#EDEDED] flex items-center gap-2">
+                        <Monitor className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+                        Hide top camera bar in F4 (optional, single-player only)
+                        {activeInstall.bookmarksBarHidden && (
+                          <CheckCircle2 className="w-4 h-4 text-[#4CC38A]" strokeWidth={1.5} />
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#85858B] mt-1">
+                        Leave off if you fly multiplayer. Edits MenuBarBookmarksDialog.lua (may trip Integrity Check) and resets on DCS updates — you can re-apply or restore anytime in Setup.
+                      </div>
+                    </div>
+                    <button
+                      disabled={busy || !activeInstall.bookmarksBarPatchAvailable}
+                      onClick={() =>
+                        runAction(async () => {
+                          if (activeInstall.bookmarksBarHidden) {
+                            await window.dcsCam.restoreBookmarksBar(activeInstall.path);
+                            return 'Restored original DCS MenuBarBookmarksDialog.lua (safe for multiplayer).';
+                          }
+                          await window.dcsCam.hideBookmarksBar(activeInstall.path);
+                          return 'Hidden F4 top camera bar (original backed up). Restart DCS if running, and re-apply in Setup after DCS updates.';
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer shrink-0 disabled:opacity-45 ${
+                        activeInstall.bookmarksBarHidden
+                          ? 'bg-[#4CC38A]/15 text-[#4CC38A] border border-[#4CC38A]/30'
+                          : 'bg-[#232325] hover:bg-[#2C2C30] text-[#EDEDED] border border-[#EDEDED]/[0.1]'
+                      }`}
+                    >
+                      {activeInstall.bookmarksBarHidden ? 'Restore' : 'Hide bar'}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200">

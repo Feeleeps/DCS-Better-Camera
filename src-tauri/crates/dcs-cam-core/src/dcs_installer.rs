@@ -4,7 +4,9 @@ use std::path::Path;
 
 use crate::dcs_discovery::discover_saved_games_candidates;
 use crate::dcs_key_unbinder::{get_key_unbind_status, restore_camera_keys};
-use crate::dcs_view_limits::{get_view_range_status, restore_cockpit_range};
+use crate::dcs_view_limits::{
+    get_bookmarks_bar_patch_status, get_view_range_status, restore_cockpit_range,
+};
 use crate::time_util::now_filename_stamp;
 use crate::types::{DcsInstallation, InstallStatus};
 
@@ -65,6 +67,7 @@ pub fn detect_installations(
 
         let (ready, unbound, backup_exists) = get_key_unbind_status(&c.dir);
         let (expanded, _) = get_view_range_status(&c.dir);
+        let (bookmarks_hidden, bookmarks_available) = get_bookmarks_bar_patch_status(&c.dir);
 
         results.push(DcsInstallation {
             id: c.id,
@@ -76,6 +79,8 @@ pub fn detect_installations(
             camera_keys_backup_exists: backup_exists,
             camera_keys_ready: ready,
             cockpit_range_expanded: expanded,
+            bookmarks_bar_hidden: bookmarks_hidden,
+            bookmarks_bar_patch_available: bookmarks_available,
         });
     }
 

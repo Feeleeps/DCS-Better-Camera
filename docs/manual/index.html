@@ -37,7 +37,7 @@
         <img src="../assets/logo.svg" alt="DCS Better Camera logo" />
         <span>DCS Better Camera</span>
       </a>
-      <span class="version-text" data-version>v1.0.4</span>
+      <span class="version-text" data-version>v1.0.5</span>
       <nav class="topnav" aria-label="Site navigation">
         <a href="../">Overview</a>
         <a href="./" class="active">Manual</a>
@@ -153,6 +153,7 @@
                 <li><strong>Install</strong> — adds the Lua hook and export script. If <code>Export.lua</code> already exists (Tacview, SRS, etc.), it is backed up and chained safely.</li>
                 <li><strong>Expand</strong> (optional) — widens cockpit movement bounds in <code>Config\View\View.lua</code> with a backup so you can move around large cockpits like the C-130J.</li>
                 <li><strong>Unbind keys</strong> (optional) — backs up and clears default DCS numpad/mouse camera keys so they don’t fight Better Camera. If the button asks you to launch DCS once first, start DCS once so <code>camera_view_keys.json</code> is generated.</li>
+                <li><strong>Hide top camera bar in F4</strong> (optional, <strong>single-player only</strong>) — hides DCS’s grey <em>Current positions / User Bookmarks</em> toolbar in <code>F4</code> external views by patching <code>Scripts\UI\View\MenuBarBookmarksDialog.lua</code> (original backed up to <code>Saved Games\Scripts\DCSBetterCamera\backups\</code>). Leave this <strong>off</strong> if you fly multiplayer.</li>
               </ul>
             </li>
             <li>
@@ -171,7 +172,8 @@
           </figure>
 
           <div class="note note-warn">
-            <p><strong>Restart DCS once</strong> after installing scripts, expanding cockpit range, or unbinding keys if DCS was already open.</p>
+            <p><strong>Restart DCS once</strong> after installing scripts, expanding cockpit range, unbinding keys, or toggling the F4 top camera bar if DCS was already open.</p>
+            <p><strong>Multiplayer warning (F4 top bar option):</strong> The optional <em>Hide top camera bar in F4</em> patch modifies a core DCS file (<code>Scripts\UI\View\MenuBarBookmarksDialog.lua</code>), which <strong>may fail multiplayer Integrity Check (IC)</strong> on some servers. It is <strong>off by default</strong> and never auto-applied. DCS updates also reset this file — after an update, re-apply it from the <strong>Setup</strong> tab (or click <strong>Restore F4 top bar</strong> anytime before flying online).</p>
           </div>
         </section>
 
@@ -507,11 +509,12 @@
 
           <h3 id="uninstall">Backups &amp; uninstall <a class="anchor-link" href="#uninstall" aria-label="Copy link">#</a></h3>
           <p>
-            <code>Export.lua</code>, <code>Config\View\View.lua</code>, and modified files in <code>Config\Input\</code> are backed up automatically before editing.
+            <code>Export.lua</code>, <code>Config\View\View.lua</code>, modified files in <code>Config\Input\</code>, and (if opted in) <code>Scripts\UI\View\MenuBarBookmarksDialog.lua</code> are backed up automatically before editing.
           </p>
           <ul>
             <li><strong>Restore backed-up DCS keys</strong> restores original camera keys while keeping non-camera binds added later.</li>
             <li><strong>Restore cockpit range</strong> restores the original <code>View.lua</code> limits.</li>
+            <li><strong>Hide F4 top bar (SP only) / Restore F4 top bar</strong> (on the <strong>Setup</strong> tab) manages the optional single-player patch for DCS’s grey bookmarks toolbar in <code>F4</code>. If a DCS update resets <code>MenuBarBookmarksDialog.lua</code>, the button switches back to <strong>Hide F4 top bar (SP only)</strong> so you can re-apply it in one click (and backs up the updated stock file). Restore it before joining multiplayer servers with strict Integrity Check.</li>
             <li><strong>Uninstall</strong> (trash icon on <strong>Setup</strong>) removes Better Camera from <code>Export.lua</code> without touching other mods, deletes its scripts, and restores backups.</li>
           </ul>
 
@@ -568,6 +571,13 @@
             <summary>Scroll wheel zooms when turning cockpit knobs</summary>
             <div class="troubleshoot-body">
               <p>Either bind <strong>Pause Scroll Zoom (Hold)</strong> and hold it while scrolling knobs, or uncheck <strong>Scroll wheel always zooms</strong> in Settings so zoom only works while holding Mouse-Look.</p>
+            </div>
+          </details>
+
+          <details class="troubleshoot-item">
+            <summary>Grey “Current positions / User Bookmarks” bar shows at the top in F4 external views</summary>
+            <div class="troubleshoot-body">
+              <p>Attached external views use DCS’s native <code>F4</code> camera so aircraft tracking is completely smooth with exact positions, and DCS displays its bookmarks toolbar there. Single-player users can click <strong>Setup → Hide F4 top bar (SP only)</strong> (and restart DCS) to hide it. After a DCS update, re-apply it from <strong>Setup</strong>. Leave it restored if you fly multiplayer servers that enforce Integrity Check.</p>
             </div>
           </details>
 

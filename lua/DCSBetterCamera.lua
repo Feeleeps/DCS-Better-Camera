@@ -432,7 +432,10 @@ local state = {
     attachMode = "rigid",
     overrideActive = false,
     headtrackerHandoff = false,
+    ht = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0, lastAt = -10 },
+    htOut = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 },
     activePresetId = nil,
+    lastStaticWorldPose = nil,
     nativeView = nil,
     minFov = 20,
     maxFov = 140,
@@ -824,7 +827,7 @@ local function applyExternalFreeCamera(selfData, pose, attachMode, now, dt)
 end
 
 local function computeTailStaticWorldPose(selfData, fov)
-    local f = fov or 65
+    local f = fov or EXT_FOV_DEFAULT
     local rel = { x = -28, y = 7, z = 0, yaw = 0, pitch = -12, roll = 0, fov = f }
     local worldCam = localToWorldPose(selfData, rel, "external", "horizon")
     return worldToLocalPose(selfData, worldCam, "external", "free", f)
@@ -837,7 +840,7 @@ local function ensureFreeWorldPose(targetPose)
     local acFarFromOrigin = (math.abs(selfData.Position.x) > 500 or math.abs(selfData.Position.z) > 500)
     local unplaced = (math.abs(targetPose.x) < 1 and math.abs(targetPose.z) < 1)
     if unplaced or (nearOrigin and acFarFromOrigin) then
-        local spawn = computeTailStaticWorldPose(selfData, targetPose.fov or 65)
+        local spawn = computeTailStaticWorldPose(selfData, targetPose.fov or EXT_FOV_DEFAULT)
         targetPose.x = spawn.x
         targetPose.y = spawn.y
         targetPose.z = spawn.z
@@ -956,6 +959,13 @@ local function handleMessage(msg, now)
     elseif mtype == "drop_static_cam" then
         local selfData = LoGetSelfData and LoGetSelfData() or nil
         if selfData and selfData.Position then
+            local wasTempStatic = (
+                state.activeMode == "external"
+                and state.attachMode == "free"
+                and state.activePresetId == nil
+                and state.nativeView == nil
+                and state.overrideActive
+            )
             local wasFreeExternal = (state.activeMode == "external" and state.attachMode == "free")
             local leavingNative = (state.nativeView ~= nil) or (not state.overrideActive)
             state.minFov = msg.minFov or state.minFov
@@ -963,7 +973,26 @@ local function handleMessage(msg, now)
             if type(msg.autoHideExternalInfoBar) == "boolean" then
                 state.autoHideExternalInfoBar = msg.autoHideExternalInfoBar
             end
-            local staticPose = computeTailStaticWorldPose(selfData, 65)
+
+            local staticPose = nil
+            local recalled = false
+            local last = state.lastStaticWorldPose
+            if not wasTempStatic and last and isFinite(last.x) and isFinite(last.y) and isFinite(last.z) then
+                local dx = last.x - selfData.Position.x
+                local dy = last.y - selfData.Position.y
+                local dz = last.z - selfData.Position.z
+                local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                if dist <= 250.0 then
+                    staticPose = clonePose(last)
+                    recalled = true
+                end
+            end
+
+            if not staticPose then
+                staticPose = computeTailStaticWorldPose(selfData, EXT_FOV_DEFAULT)
+            end
+
+            state.lastStaticWorldPose = clonePose(staticPose)
             state.activePresetId = nil
             state.nativeView = nil
             state.overrideActive = true
@@ -979,7 +1008,11 @@ local function handleMessage(msg, now)
                 switchDcsView("external", now, "free")
             end
             sendTelemetry(now)
-            dcsLog("Dropped temporary static world camera behind/above aircraft tail")
+            if recalled then
+                dcsLog("Recalled last temporary static world camera position (within 250 m)")
+            else
+                dcsLog("Dropped temporary static world camera behind/above aircraft tail")
+            end
         end
     elseif mtype == "dcs_view" then
         local view = msg.view
@@ -1044,6 +1077,14 @@ local function handleMessage(msg, now)
             state.extNeedsReset = true
             state.extResetWaitUntil = 0
         end
+    elseif mtype == "headtracker_pose" then
+        state.ht.x = isFinite(msg.x) and msg.x or 0
+        state.ht.y = isFinite(msg.y) and msg.y or 0
+        state.ht.z = isFinite(msg.z) and msg.z or 0
+        state.ht.yaw = isFinite(msg.yaw) and msg.yaw or 0
+        state.ht.pitch = isFinite(msg.pitch) and msg.pitch or 0
+        state.ht.roll = isFinite(msg.roll) and msg.roll or 0
+        state.ht.lastAt = now
     elseif mtype == "set_headtracker_handoff" then
         state.headtrackerHandoff = msg.enabled == true
         if state.headtrackerHandoff then
@@ -1577,14 +1618,32 @@ local function stepCamera(dt, now)
             state.pose.roll = clamp(state.pose.roll, -(lim.rollMax or 90), lim.rollMax or 90)
             stepCockpitEffects(dt, now)
             local fx = state.fxState.out
+            local htWant = (state.internalViewType == "pilot") and ((now - (state.ht.lastAt or -10)) < 0.5)
+            local htOut = state.htOut
+            if htWant then
+                htOut.x = state.ht.x
+                htOut.y = state.ht.y
+                htOut.z = state.ht.z
+                htOut.yaw = state.ht.yaw
+                htOut.pitch = state.ht.pitch
+                htOut.roll = state.ht.roll
+            else
+                local decay = math.exp(-dt / 0.08)
+                htOut.x = htOut.x * decay
+                htOut.y = htOut.y * decay
+                htOut.z = htOut.z * decay
+                htOut.yaw = htOut.yaw * decay
+                htOut.pitch = htOut.pitch * decay
+                htOut.roll = htOut.roll * decay
+            end
             local maxEffY = (maxY > 180) and 180 or ((maxY == 180) and 179.9 or maxY)
             local effectivePose = {
-                x = clamp(state.pose.x + fx.x, math.max(lim.xMin or -0.5, -gainX), math.min(lim.xMax or 0.5, gainX)),
-                y = clamp(state.pose.y + fx.y, math.max(lim.yMin or -0.5, -gainY), math.min(lim.yMax or 0.5, gainY)),
-                z = clamp(state.pose.z + fx.z, math.max(lim.zMin or -0.5, -gainZ), math.min(lim.zMax or 0.5, gainZ)),
-                yaw = clamp(state.pose.yaw + fx.yaw, -maxEffY, maxEffY),
-                pitch = clamp(state.pose.pitch + fx.pitch, lim.pitchMin or -90, lim.pitchMax or 90),
-                roll = clamp(state.pose.roll + fx.roll, -(lim.rollMax or 90), lim.rollMax or 90),
+                x = clamp(state.pose.x + fx.x + htOut.x, math.max(lim.xMin or -0.5, -gainX), math.min(lim.xMax or 0.5, gainX)),
+                y = clamp(state.pose.y + fx.y + htOut.y, math.max(lim.yMin or -0.5, -gainY), math.min(lim.yMax or 0.5, gainY)),
+                z = clamp(state.pose.z + fx.z + htOut.z, math.max(lim.zMin or -0.5, -gainZ), math.min(lim.zMax or 0.5, gainZ)),
+                yaw = clamp(state.pose.yaw + fx.yaw + htOut.yaw, -maxEffY, maxEffY),
+                pitch = clamp(state.pose.pitch + fx.pitch + htOut.pitch, lim.pitchMin or -90, lim.pitchMax or 90),
+                roll = clamp(state.pose.roll + fx.roll + htOut.roll, -(lim.rollMax or 90), lim.rollMax or 90),
                 fov = state.pose.fov
             }
             applyInternalCockpitCommands(effectivePose, now)
@@ -1593,6 +1652,9 @@ local function stepCamera(dt, now)
             local selfData = LoGetSelfData and LoGetSelfData() or nil
             if selfData and selfData.Position then
                 applyExternalFreeCamera(selfData, state.pose, state.attachMode, now, dt)
+                if state.attachMode == "free" and state.activePresetId == nil then
+                    state.lastStaticWorldPose = clonePose(state.pose)
+                end
             end
         end
     end
@@ -1624,10 +1686,13 @@ function LuaExportStart()
         state.lastModelTime = -1
         state.lastModelAdvanceWall = state.lastWallTime
         state.paused = false
+        state.lastStaticWorldPose = nil
         state.extInfoBarHiddenOnce = false
         state.extInfoBarPulsesLeft = 0
         state.extInfoBarNextPulseAt = 0
         state.fxBlend = 0
+        state.ht = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0, lastAt = -10 }
+        state.htOut = { x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 }
         resetFxMotionState()
         dcsLog("Started v" .. DCSBetterCamera.VERSION .. " (RX=" .. RX_PORT .. ", TX=" .. TX_PORT .. ")")
     end)

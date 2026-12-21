@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.0.6
+
+### New Features
+- **TrackIR / OpenTrack UDP Head Tracking:** Added native OpenTrack UDP receiver (`127.0.0.1:4242` by default) under **Settings → Head tracking (OpenTrack UDP)**. Layers head movement directly on top of **Pilot** cockpit views, automatically pauses on **Fixed panel** and **External** views, and includes **Re-center**, **Position scale**, **Rotation scale**, and axis **Invert** controls.
+- **Per-Camera-Type Movement Speeds:** Split movement speed into three saved settings — **Internal / cockpit** (`0.1–6 m/s`), **External** (`0.5–20 m/s`), and **Static camera** (`1–50 m/s`). Your Increase / Decrease Move Speed keybinds now adjust and save the speed for whichever camera type you're currently in.
+- **Temporary Static Camera Recall:** Switching away from the temporary **Static** camera now remembers its last world position and angle. Pressing **Static** again within `250 m` jumps back to that spot; pressing **Static** again while already in Static resets it behind your aircraft's tail.
+- **Lightweight Rotating Crash & Event Log:** Added a self-rotating log (`%APPDATA%\dcs-better-camera\logs\app.log`, max `1 MB` total) capturing panics, UI errors, key lifecycle events, and a `2.5s` main-thread stall watchdog, plus an **Open log folder** button under **Setup → Advanced and diagnostics**.
+
+### Fixes & Improvements
+- **Fixed App Hang / Freeze on Focus & `Alt+O`:** Switched `RuntimeState::input_manager` to `Arc<InputManager>` so locks are released immediately instead of being held across calls, moved `WindowEvent::Focused` work and `broadcast_state()` off the main thread, cached the window handle for background checks, and skipped redundant `SetWindowPos` calls.
+- **Fixed Static Camera Zoom-In on Open:** Aligned fresh temporary Static camera FOV with DCS's default `78°` (`EXT_FOV_DEFAULT`) instead of `65°` so it no longer zooms in by a few stops right after opening.
+- **Clearer TrackIR Status Indicator:** Updated the title-bar and Compact View pill to show **Green (`TrackIR Active`)**, **Yellow (`TrackIR Paused`)**, or **Red (`TrackIR Off`)** with descriptive hover tooltips.
+- **System Tray Checkmark Fixes:** Converted `Toggle TrackIR Hand-off` into a checkable **TrackIR Hand-off (Pause)** item and synced both tray checkmarks reliably on the main thread.
+- **Fixed Settings Checkbox Layout:** Kept invert checkboxes right next to their labels in both the Mouse and Head tracking grids.
+- **Documentation Updates:** Added OpenTrack / TrackIR setup instructions and a use-at-your-own-risk disclaimer across the README and User Manual.
+
 ## v1.0.5
 
 ### Fixes

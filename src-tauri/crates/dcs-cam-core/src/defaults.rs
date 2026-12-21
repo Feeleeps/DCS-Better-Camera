@@ -42,6 +42,8 @@ pub fn default_settings() -> AppSettings {
         only_when_dcs_focused: true,
         suppress_bound_keys: true,
         move_speed: 2.5,
+        move_speed_external: 5.0,
+        move_speed_static: 10.0,
         rotate_speed: 65.0,
         zoom_speed: 40.0,
         fast_multiplier: 3.5,
@@ -70,6 +72,22 @@ pub fn default_settings() -> AppSettings {
         auto_check_updates: true,
         custom_dcs_path: String::new(),
         effects: DEFAULT_CAMERA_EFFECTS,
+        headtracker: default_headtracker_settings(),
+    }
+}
+
+pub const fn default_headtracker_settings() -> crate::types::HeadtrackerSettings {
+    crate::types::HeadtrackerSettings {
+        enabled: false,
+        port: 4242,
+        position_scale: 1.0,
+        rotation_scale: 1.0,
+        invert_yaw: false,
+        invert_pitch: false,
+        invert_roll: false,
+        invert_x: false,
+        invert_y: false,
+        invert_z: false,
     }
 }
 

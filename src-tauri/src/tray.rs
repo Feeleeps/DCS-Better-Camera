@@ -33,13 +33,19 @@ pub fn setup_tray(app: &AppHandle, state: Arc<RuntimeState>) -> tauri::Result<()
     )?;
     *state.tray_start_item.lock().unwrap() = Some(start_in_tray.clone());
 
-    let toggle_trackir = MenuItem::with_id(
+    let trackir_checked = state.get_telemetry().headtracker_handoff;
+    state
+        .last_tray_trackir_checked
+        .store(trackir_checked, std::sync::atomic::Ordering::Relaxed);
+    let toggle_trackir = CheckMenuItem::with_id(
         app,
         "toggle_trackir",
-        "Toggle TrackIR Hand-off",
+        "TrackIR Hand-off (Pause)",
         true,
+        trackir_checked,
         None::<&str>,
     )?;
+    *state.tray_trackir_item.lock().unwrap() = Some(toggle_trackir.clone());
     let run_setup = MenuItem::with_id(
         app,
         "run_setup",
@@ -72,7 +78,9 @@ pub fn setup_tray(app: &AppHandle, state: Arc<RuntimeState>) -> tauri::Result<()
         .tooltip("DCS Better Camera")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(move |app_handle, event| match event.id().as_ref() {
+        .on_menu_event(move |app_handle, event| {
+            crate::logger::info("tray", &format!("menu click: {}", event.id().as_ref()));
+            match event.id().as_ref() {
             "open_full" => {
                 st_menu.open_full_ui_in_taskbar(app_handle);
             }
@@ -97,15 +105,17 @@ pub fn setup_tray(app: &AppHandle, state: Arc<RuntimeState>) -> tauri::Result<()
                     (prev_compact, st.update_settings_partial(&patch))
                 };
                 st_menu.apply_window_layout(app_handle, &updated, was_compact);
-                st_menu.refresh_tray_checked();
+                st_menu.refresh_tray_checked(app_handle);
                 st_menu.broadcast_state(app_handle);
             }
             "toggle_trackir" => {
                 let cur = st_menu.get_telemetry().headtracker_handoff;
+                let next = !cur;
                 st_menu.send_udp(&json!({
                     "type": "set_headtracker_handoff",
-                    "enabled": !cur,
+                    "enabled": next,
                 }));
+                st_menu.set_tray_trackir_checked(app_handle, next);
             }
             "run_setup" => {
                 let (was_compact, updated) = {
@@ -116,7 +126,7 @@ pub fn setup_tray(app: &AppHandle, state: Arc<RuntimeState>) -> tauri::Result<()
                     (prev_compact, updated)
                 };
                 st_menu.apply_window_layout(app_handle, &updated, was_compact);
-                st_menu.refresh_tray_checked();
+                st_menu.refresh_tray_checked(app_handle);
                 st_menu.fade_main_window(app_handle, true, true);
                 st_menu.broadcast_state(app_handle);
             }
@@ -124,6 +134,7 @@ pub fn setup_tray(app: &AppHandle, state: Arc<RuntimeState>) -> tauri::Result<()
                 app_handle.exit(0);
             }
             _ => {}
+            }
         })
         .on_tray_icon_event(move |tray, event| {
             if let TrayIconEvent::DoubleClick {

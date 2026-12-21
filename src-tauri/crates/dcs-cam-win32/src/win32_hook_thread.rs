@@ -161,8 +161,8 @@ pub struct Win32HookThread {
     runtime: Arc<HookRuntime>,
     running: Arc<AtomicBool>,
     hook_thread_id: Arc<AtomicU32>,
-    hook_join_handle: Option<JoinHandle<()>>,
-    poll_join_handle: Option<JoinHandle<()>>,
+    hook_join_handle: Mutex<Option<JoinHandle<()>>>,
+    poll_join_handle: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Win32HookThread {
@@ -209,8 +209,8 @@ impl Win32HookThread {
             runtime,
             running,
             hook_thread_id,
-            hook_join_handle,
-            poll_join_handle,
+            hook_join_handle: Mutex::new(hook_join_handle),
+            poll_join_handle: Mutex::new(poll_join_handle),
         }
     }
 
@@ -267,7 +267,7 @@ impl Win32HookThread {
         abort_smart_mouse_safely(&self.runtime);
     }
 
-    pub fn stop(&mut self) {
+    pub fn stop(&self) {
         self.running.store(false, Ordering::SeqCst);
         let tid = self.hook_thread_id.load(Ordering::SeqCst);
         if tid != 0 {
@@ -275,10 +275,12 @@ impl Win32HookThread {
                 PostThreadMessageW(tid, WM_QUIT, 0, 0);
             }
         }
-        if let Some(h) = self.hook_join_handle.take() {
+        let h1 = self.hook_join_handle.lock().ok().and_then(|mut g| g.take());
+        if let Some(h) = h1 {
             let _ = h.join();
         }
-        if let Some(h) = self.poll_join_handle.take() {
+        let h2 = self.poll_join_handle.lock().ok().and_then(|mut g| g.take());
+        if let Some(h) = h2 {
             let _ = h.join();
         }
         if let Ok(mut slot) = runtime_slot().lock() {

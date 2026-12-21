@@ -12,6 +12,7 @@ use dcs_cam_core::types::{
     RecordingTarget,
 };
 use dcs_cam_win32::clipboard::{read_clipboard_text, write_clipboard_text};
+use dcs_cam_win32::headtracker::HeadtrackerStatus;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -128,6 +129,7 @@ pub fn app_set_active_aircraft(
     state: State<'_, Arc<RuntimeState>>,
     aircraft_id: String,
 ) {
+    crate::logger::info("ui", &format!("app_set_active_aircraft -> {aircraft_id}"));
     *state.active_aircraft_id.lock().unwrap() = aircraft_id.clone();
     state
         .store
@@ -431,7 +433,7 @@ pub fn profile_import_apply(
 
 #[tauri::command]
 pub fn input_set_typing(state: State<'_, Arc<RuntimeState>>, typing: bool) {
-    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+    if let Some(im) = state.input_manager_handle() {
         im.set_typing_in_input(typing);
     }
 }
@@ -497,7 +499,7 @@ pub fn dcs_activate_native_view(
 #[tauri::command]
 pub fn camera_reset_camera(state: State<'_, Arc<RuntimeState>>) {
     state.walkaround_paused.store(false, Ordering::Relaxed);
-    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+    if let Some(im) = state.input_manager_handle() {
         im.set_native_view_paused(false);
     }
     state.send_udp(&json!({ "type": "reset_camera" }));
@@ -505,6 +507,7 @@ pub fn camera_reset_camera(state: State<'_, Arc<RuntimeState>>) {
 
 #[tauri::command]
 pub fn camera_set_headtracker_handoff(state: State<'_, Arc<RuntimeState>>, enabled: bool) {
+    crate::logger::info("ui", &format!("camera_set_headtracker_handoff -> {enabled}"));
     state.send_udp(&json!({ "type": "set_headtracker_handoff", "enabled": enabled }));
 }
 
@@ -536,7 +539,7 @@ pub fn keybinds_reset_defaults(app: AppHandle, state: State<'_, Arc<RuntimeState
 
 #[tauri::command]
 pub fn input_start_recording(state: State<'_, Arc<RuntimeState>>, target: RecordingTarget) {
-    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+    if let Some(im) = state.input_manager_handle() {
         im.start_recording(target);
     }
 }
@@ -547,7 +550,7 @@ pub fn input_cancel_recording(app: AppHandle, state: State<'_, Arc<RuntimeState>
         app,
         state: Arc::clone(&state),
     };
-    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+    if let Some(im) = state.input_manager_handle() {
         im.cancel_recording(&obs);
     }
 }
@@ -566,7 +569,7 @@ pub fn input_recording_web_key(
         app,
         state: Arc::clone(&state),
     };
-    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+    if let Some(im) = state.input_manager_handle() {
         im.handle_web_recording_key(vk_code, is_down, ctrl, alt, shift, &obs);
     }
 }
@@ -584,7 +587,7 @@ pub fn input_web_hotkey(
         app,
         state: Arc::clone(&state),
     };
-    if let Some(im) = state.input_manager.lock().unwrap().as_ref() {
+    if let Some(im) = state.input_manager_handle() {
         im.handle_web_hotkey(vk_code, ctrl, alt, shift, &obs)
     } else {
         false
@@ -622,6 +625,7 @@ pub fn settings_update(
             !matches!(
                 k.as_str(),
                 "effects"
+                    | "headtracker"
                     | "autoHideExternalInfoBar"
                     | "showExactMetrics"
                     | "checkUpdatesOnLaunch"
@@ -652,12 +656,17 @@ pub fn settings_update(
     if partial.get("effects").is_some() || partial.get("autoHideExternalInfoBar").is_some() {
         state.send_lua_settings(&updated);
     }
+    if partial.get("headtracker").is_some() {
+        if let Some(ht) = state.headtracker.lock().unwrap().as_ref() {
+            ht.update_settings(updated.headtracker);
+        }
+    }
     if touches_input {
         state.sync_input_config();
     }
     if touches_window {
         state.apply_window_layout(&app, &updated, was_showing_compact);
-        state.refresh_tray_checked();
+        state.refresh_tray_checked(&app);
     }
     if touches_paths || touches_auto_launch {
         if touches_paths {
@@ -843,6 +852,28 @@ pub fn window_control(
 }
 
 #[tauri::command]
+pub fn headtracker_recenter(state: State<'_, Arc<RuntimeState>>) {
+    if let Some(ht) = state.headtracker.lock().unwrap().as_ref() {
+        ht.recenter();
+    }
+}
+
+#[tauri::command]
+pub fn headtracker_status(state: State<'_, Arc<RuntimeState>>) -> HeadtrackerStatus {
+    if let Some(ht) = state.headtracker.lock().unwrap().as_ref() {
+        ht.get_status()
+    } else {
+        let cfg = state.store.lock().unwrap().get_settings().headtracker;
+        HeadtrackerStatus {
+            enabled: cfg.enabled,
+            receiving: false,
+            port: cfg.port,
+            error: None,
+        }
+    }
+}
+
+#[tauri::command]
 pub fn updater_check(app: AppHandle, state: State<'_, Arc<RuntimeState>>) -> AppUpdateStatus {
     let obs = Arc::new(TauriBridgeObserver {
         app,
@@ -863,7 +894,7 @@ pub fn updater_download(app: AppHandle, state: State<'_, Arc<RuntimeState>>) {
 #[tauri::command]
 pub fn updater_install(app: AppHandle, state: State<'_, Arc<RuntimeState>>) {
     state.watcher_service.lock().unwrap().stop_for_update();
-    if let Some(mut im) = state.input_manager.lock().unwrap().take() {
+    if let Some(im) = state.input_manager.lock().unwrap().take() {
         im.stop();
     }
     if let Some(mut u) = state.udp_bridge.lock().unwrap().take() {
@@ -877,4 +908,21 @@ pub fn updater_install(app: AppHandle, state: State<'_, Arc<RuntimeState>>) {
 #[tauri::command]
 pub fn updater_open_release_page(state: State<'_, Arc<RuntimeState>>) {
     state.updater_service.open_release_page();
+}
+
+#[tauri::command]
+pub fn app_log_error(scope: String, message: String) {
+    crate::logger::error(&scope, &message);
+}
+
+#[tauri::command]
+pub fn app_open_log_folder() -> Result<(), String> {
+    let dir = crate::logger::log_dir()
+        .unwrap_or_else(|| crate::state::resolve_data_dir().join("logs"));
+    let _ = fs::create_dir_all(&dir);
+    std::process::Command::new("explorer.exe")
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }

@@ -637,7 +637,7 @@ dependencies = [
 
 [[package]]
 name = "dcs-better-camera"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "dcs-cam-core",
  "dcs-cam-win32",

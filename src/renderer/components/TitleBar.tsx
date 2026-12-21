@@ -13,6 +13,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { DEFAULT_SETTINGS } from '../../shared/defaults';
+import { getHeadtrackerIndicator } from '../utils/headtrackerIndicator';
 import { ActiveTab, useAppStore } from '../store/useAppStore';
 import { AppLogo } from './AppLogo';
 
@@ -21,11 +23,13 @@ export const TitleBar: React.FC = () => {
     activeTab,
     setActiveTab,
     telemetry,
+    headtrackerStatus,
     inputStatus,
     updateStatus,
     settings,
     profiles,
     activeAircraftId,
+    selectedPresetId,
     setActiveAircraft,
     setHeadtrackerHandoff,
     updateSettings,
@@ -48,6 +52,15 @@ export const TitleBar: React.FC = () => {
 
   const profileList = Object.values(profiles);
   const onboarding = !settings.onboardingCompleted;
+  const activePresets = profiles[activeAircraftId]?.presets ?? [];
+  const activePresetId = telemetry.activePresetId ?? selectedPresetId;
+  const activePreset = activePresets.find((p) => p.id === activePresetId) ?? null;
+  const htIndicator = getHeadtrackerIndicator(
+    settings.headtracker ?? DEFAULT_SETTINGS.headtracker,
+    headtrackerStatus,
+    telemetry,
+    activePreset
+  );
 
   return (
     <header className="h-12 bg-[#0F0F10] border-b border-[#EDEDED]/[0.08] flex items-center justify-between px-3 drag-region shrink-0">
@@ -116,19 +129,11 @@ export const TitleBar: React.FC = () => {
         {!onboarding && !settings.compactMode && (
           <button
             onClick={() => setHeadtrackerHandoff(!telemetry.headtrackerHandoff)}
-            title="Toggle TrackIR hand-off"
-            className={`flex items-center gap-2 px-2 py-1 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer ${
-              telemetry.headtrackerHandoff
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                : 'bg-[#19191B] text-[#A1A1A6] border-[#EDEDED]/[0.08] hover:text-[#EDEDED] hover:border-[#EDEDED]/[0.16]'
-            }`}
+            title={htIndicator.tooltip}
+            className={`flex items-center gap-2 px-2 py-1 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer whitespace-nowrap ${htIndicator.pillClass}`}
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                telemetry.headtrackerHandoff ? 'bg-amber-400' : 'bg-[#85858B]'
-              }`}
-            />
-            {telemetry.headtrackerHandoff ? 'TrackIR' : 'Locked'}
+            <span className={`w-1.5 h-1.5 rounded-full ${htIndicator.dotClass}`} />
+            {htIndicator.label}
           </button>
         )}
 

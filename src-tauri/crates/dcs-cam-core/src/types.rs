@@ -476,6 +476,14 @@ pub struct CameraEffectsSettings {
     pub weapon_recoil: f64,
 }
 
+fn default_move_speed_external() -> f64 {
+    5.0
+}
+
+fn default_move_speed_static() -> f64 {
+    10.0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -484,6 +492,10 @@ pub struct AppSettings {
     pub only_when_dcs_focused: bool,
     pub suppress_bound_keys: bool,
     pub move_speed: f64,
+    #[serde(default = "default_move_speed_external")]
+    pub move_speed_external: f64,
+    #[serde(default = "default_move_speed_static")]
+    pub move_speed_static: f64,
     pub rotate_speed: f64,
     pub zoom_speed: f64,
     pub fast_multiplier: f64,
@@ -512,6 +524,41 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     pub custom_dcs_path: String,
     pub effects: CameraEffectsSettings,
+    pub headtracker: HeadtrackerSettings,
+}
+
+impl AppSettings {
+    pub fn move_speed_for(&self, mode: CameraMode, attach_mode: ExternalAttachMode) -> f64 {
+        match (mode, attach_mode) {
+            (CameraMode::Internal, _) => self.move_speed,
+            (CameraMode::External, ExternalAttachMode::Free) => self.move_speed_static,
+            (CameraMode::External, _) => self.move_speed_external,
+        }
+    }
+
+    /// Returns (min, max, min_step) for the active camera type's move speed.
+    pub fn move_speed_bounds(mode: CameraMode, attach_mode: ExternalAttachMode) -> (f64, f64, f64) {
+        match (mode, attach_mode) {
+            (CameraMode::Internal, _) => (0.1, 6.0, 0.1),
+            (CameraMode::External, ExternalAttachMode::Free) => (1.0, 50.0, 0.5),
+            (CameraMode::External, _) => (0.5, 20.0, 0.25),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeadtrackerSettings {
+    pub enabled: bool,
+    pub port: u16,
+    pub position_scale: f64,
+    pub rotation_scale: f64,
+    pub invert_yaw: bool,
+    pub invert_pitch: bool,
+    pub invert_roll: bool,
+    pub invert_x: bool,
+    pub invert_y: bool,
+    pub invert_z: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

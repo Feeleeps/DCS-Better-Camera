@@ -401,6 +401,20 @@ export const SetupPage: React.FC = () => {
                   {telemetry.activeMode} ({telemetry.attachMode}) / {telemetry.packetsReceived} pkts
                 </span>
               </div>
+
+              <div className="pt-3 border-t border-[#EDEDED]/[0.08] flex items-center justify-between gap-3">
+                <div className="text-[11px] text-[#85858B]">
+                  Crash and event log (auto-rotates, max 1 MB total)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.dcsCam.openLogFolder?.()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer shrink-0"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Open log folder
+                </button>
+              </div>
             </div>
           )}
         </section>

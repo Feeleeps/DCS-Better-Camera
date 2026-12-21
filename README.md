@@ -14,13 +14,13 @@ A custom cockpit and external camera manager for **DCS World** on Windows. Save 
 - **Windows 10 or 11**
 - **DCS World** with **Full screen** unchecked (Borderless / Windowed) in Display Settings so the `Alt+O` overlay can appear over the sim.
 
-Download the installer (`DCS-Better-Camera-Setup-1.0.5.exe`) or the standalone portable `.exe` from **[Releases](https://github.com/Feeleeps/DCS-Better-Camera/releases/latest)**, run it, and follow the 4-step first-time setup wizard.
+Download the installer (`DCS-Better-Camera-Setup-1.0.6.exe`) or the standalone portable `.exe` from **[Releases](https://github.com/Feeleeps/DCS-Better-Camera/releases/latest)**, run it, and follow the 4-step first-time setup wizard.
 
 > **Multiplayer note:** Step 2 of setup (and the **Setup** page) includes an optional **Hide top camera bar in F4 (single-player only)** button to suppress DCS's grey bookmarks toolbar in external views. It is **off by default** — leave it off if you fly multiplayer, as it edits DCS's core `MenuBarBookmarksDialog.lua` (may trip server Integrity Check) and resets after DCS updates (re-apply or restore anytime in **Setup**).
 
 *(Because the app is not code-signed yet, Windows SmartScreen may prompt — click **More info → Run anyway**.)*
 
-For setup steps, camera modes, default keybinds, settings, pilot head effects, profile sharing, backups, and troubleshooting, see the **[User Manual](https://feeleeps.github.io/DCS-Better-Camera/manual/)**.
+For setup steps, camera modes, TrackIR / OpenTrack head tracking, default keybinds, settings, pilot head effects, profile sharing, backups, and troubleshooting, see the **[User Manual](https://feeleeps.github.io/DCS-Better-Camera/manual/)**.
 
 ---
 
@@ -60,6 +60,12 @@ npm run tauri:dev
 ```
 
 </details>
+
+---
+
+## Disclaimer
+
+DCS Better Camera is provided **"as is"**, without warranty of any kind. **Use of this software is strictly at your own risk.** The author is not responsible for any issues, crashes, broken DCS files, lost keybinds/settings, multiplayer Integrity Check failures, or other problems caused by using this software. Always back up important DCS configuration files before making optional patches.
 
 ---
 

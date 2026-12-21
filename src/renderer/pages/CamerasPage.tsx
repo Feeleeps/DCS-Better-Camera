@@ -549,7 +549,7 @@ export const CamerasPage: React.FC = () => {
 
               <button
                 onClick={dropStaticWorldCam}
-                title="Drop a temporary world camera above and behind the tail (session-only, does not save a preset)"
+                title="Temporary static world camera. Recalls its last spot if within 250 m; press again while active to reset behind the tail."
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
                   isStaticWorldActive
                     ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'

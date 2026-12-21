@@ -106,6 +106,10 @@ export function createTauriDcsCamApi(): DcsCamApi {
     downloadUpdate: () => call('updater_download'),
     installUpdate: () => call('updater_install'),
     openReleasePage: () => call('updater_open_release_page'),
+    recenterHeadtracker: () => call('headtracker_recenter'),
+    getHeadtrackerStatus: () => call('headtracker_status'),
+    logError: (scope, message) => call('app_log_error', { scope, message }),
+    openLogFolder: () => call('app_open_log_folder'),
 
     onTelemetry: (cb) => subscribe('event:telemetry', cb),
     onStateUpdated: (cb) => subscribe('event:stateUpdated', cb),

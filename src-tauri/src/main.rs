@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod logger;
 mod state;
 mod tray;
 
 use dcs_cam_core::dcs_installer::sync_installed;
 use dcs_cam_core::types::StartupMode;
+use dcs_cam_win32::headtracker::HeadtrackerBridge;
 use dcs_cam_win32::input_manager::InputManager;
 use dcs_cam_win32::overlay_win32;
 use dcs_cam_win32::udp_bridge::UdpBridge;
@@ -28,6 +30,8 @@ fn main() {
 
     let launched_by_watcher = args.iter().any(|a| a == "--launched-by-watcher");
     let version = env!("CARGO_PKG_VERSION");
+    let data_dir = state::resolve_data_dir();
+    logger::init(&data_dir, version, &args);
     let runtime_state = RuntimeState::new(launched_by_watcher, version);
 
     let st_single = Arc::clone(&runtime_state);
@@ -71,8 +75,11 @@ fn main() {
             let udp = UdpBridge::start(settings.tx_port, settings.rx_port, Arc::clone(&observer));
             *st_setup.udp_bridge.lock().unwrap() = Some(udp);
 
+            let ht = HeadtrackerBridge::start(settings.headtracker, Arc::clone(&observer));
+            *st_setup.headtracker.lock().unwrap() = Some(ht);
+
             let keybinds = st_setup.store.lock().unwrap().get_keybinds().clone();
-            let im = InputManager::start(keybinds, settings.clone(), Arc::clone(&observer));
+            let im = Arc::new(InputManager::start(keybinds, settings.clone(), Arc::clone(&observer)));
             *st_setup.input_manager.lock().unwrap() = Some(im);
             st_setup.sync_input_config();
 
@@ -109,9 +116,11 @@ fn main() {
                 }
 
                 if let Some(hwnd) = RuntimeState::hwnd_of(&win) {
+                    st_setup.main_hwnd.store(hwnd, Ordering::Relaxed);
                     overlay_win32::ensure_layered(hwnd);
                     overlay_win32::set_opacity(hwnd, 0.0);
                 }
+                logger::start_main_thread_watchdog(app_handle.clone());
 
                 if !start_hidden {
                     let focus_on_start =
@@ -123,14 +132,20 @@ fn main() {
                 let app_ev = app_handle.clone();
                 win.on_window_event(move |event| {
                     if let WindowEvent::Focused(focused) = event {
-                        if let Some(im) = st_ev.input_manager.lock().unwrap().as_ref() {
-                            im.set_app_focused(*focused);
-                        }
-                        let _ = app_ev.emit("event:windowFocus", *focused);
-                        st_ev.sync_overlay_top_most(&app_ev);
-                        if *focused {
-                            st_ev.broadcast_state(&app_ev);
-                        }
+                        let focused = *focused;
+                        logger::set_main_op(if focused { "win_focus:true" } else { "win_focus:false" });
+                        let st_bg = Arc::clone(&st_ev);
+                        let app_bg = app_ev.clone();
+                        thread::spawn(move || {
+                            if let Some(im) = st_bg.input_manager_handle() {
+                                im.set_app_focused(focused);
+                            }
+                            let _ = app_bg.emit("event:windowFocus", focused);
+                            st_bg.sync_overlay_top_most(&app_bg);
+                            if focused {
+                                st_bg.broadcast_state(&app_bg);
+                            }
+                        });
                     }
                 });
             }
@@ -184,20 +199,30 @@ fn main() {
             commands::updater_download,
             commands::updater_install,
             commands::updater_open_release_page,
+            commands::headtracker_recenter,
+            commands::headtracker_status,
+            commands::app_log_error,
+            commands::app_open_log_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building DCS Better Camera")
         .run(|app_handle, event| {
             if matches!(event, RunEvent::Exit) {
+                logger::info("lifecycle", "RunEvent::Exit received, stopping bridges");
                 let st = app_handle.state::<Arc<RuntimeState>>();
                 let im_opt = st.input_manager.lock().unwrap().take();
+                let ht_opt = st.headtracker.lock().unwrap().take();
                 let u_opt = st.udp_bridge.lock().unwrap().take();
-                if let Some(mut im) = im_opt {
+                if let Some(im) = im_opt {
                     im.stop();
+                }
+                if let Some(mut ht) = ht_opt {
+                    ht.stop();
                 }
                 if let Some(mut u) = u_opt {
                     u.stop();
                 }
+                logger::info("lifecycle", "Clean exit finished");
             }
         });
 }

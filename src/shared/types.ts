@@ -174,6 +174,8 @@ export interface AppSettings {
   onlyWhenDcsFocused: boolean;
   suppressBoundKeys: boolean;
   moveSpeed: number;
+  moveSpeedExternal: number;
+  moveSpeedStatic: number;
   rotateSpeed: number;
   zoomSpeed: number;
   fastMultiplier: number;
@@ -202,6 +204,27 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
   customDcsPath: string;
   effects: CameraEffectsSettings;
+  headtracker: HeadtrackerSettings;
+}
+
+export interface HeadtrackerSettings {
+  enabled: boolean;
+  port: number;
+  positionScale: number;
+  rotationScale: number;
+  invertYaw: boolean;
+  invertPitch: boolean;
+  invertRoll: boolean;
+  invertX: boolean;
+  invertY: boolean;
+  invertZ: boolean;
+}
+
+export interface HeadtrackerStatus {
+  enabled: boolean;
+  receiving: boolean;
+  port: number;
+  error: string | null;
 }
 
 export interface CameraEffectsSettings {
@@ -428,6 +451,10 @@ export interface DcsCamApi {
   downloadUpdate: () => Promise<void>;
   installUpdate: () => Promise<void>;
   openReleasePage: () => Promise<void>;
+  recenterHeadtracker: () => Promise<void>;
+  getHeadtrackerStatus: () => Promise<HeadtrackerStatus>;
+  logError?: (scope: string, message: string) => Promise<void>;
+  openLogFolder?: () => Promise<void>;
 
   onTelemetry: (cb: (telemetry: DcsTelemetry) => void) => () => void;
   onStateUpdated: (cb: (state: AppBootstrapState) => void) => () => void;

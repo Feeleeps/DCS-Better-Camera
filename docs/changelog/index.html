@@ -30,7 +30,7 @@
         <img src="../assets/logo.svg" alt="DCS Better Camera logo" />
         <span>DCS Better Camera</span>
       </a>
-      <span class="version-text" data-version>v1.0.5</span>
+      <span class="version-text" data-version>v1.0.6</span>
       <nav class="topnav" aria-label="Site navigation">
         <a href="../">Overview</a>
         <a href="../manual/">Manual</a>
@@ -53,7 +53,7 @@
     <main class="page-container page-container-narrow">
       <div class="page-header">
         <h1>Changelog</h1>
-        <p>Release notes for DCS Better Camera. Latest release: <strong data-version>v1.0.5</strong>.</p>
+        <p>Release notes for DCS Better Camera. Latest release: <strong data-version>v1.0.6</strong>.</p>
         <div class="meta-row">
           <span><a data-release-url href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest" target="_blank" rel="noopener noreferrer">Latest release on GitHub</a></span>
           <span><a href="https://github.com/Feeleeps/DCS-Better-Camera/releases" target="_blank" rel="noopener noreferrer">All releases</a></span>
@@ -62,8 +62,30 @@
 
       <article class="release">
         <div class="release-head">
-          <h2>v1.0.5</h2>
+          <h2>v1.0.6</h2>
           <span class="release-tag">Latest in repo</span>
+        </div>
+        <h3>New Features</h3>
+        <ul>
+          <li><strong>TrackIR / OpenTrack UDP head tracking:</strong> Added native OpenTrack UDP receiver (<code>127.0.0.1:4242</code> by default) under <strong>Settings → Head tracking (OpenTrack UDP)</strong>. Layers head movement onto <em>Pilot</em> views, automatically pauses on <em>Fixed panel</em> and <em>External</em> views, and adds <strong>Re-center</strong>, position/rotation scales, and axis invert controls.</li>
+          <li><strong>Per-camera-type movement speeds:</strong> Split movement speed into saved settings for <strong>Internal / cockpit</strong> (<code>0.1–6 m/s</code>), <strong>External</strong> (<code>0.5–20 m/s</code>), and <strong>Static camera</strong> (<code>1–50 m/s</code>). Increase/Decrease Move Speed keybinds now adjust and save the active camera type.</li>
+          <li><strong>Temporary Static camera recall:</strong> Recalls the last world position and angle when within <code>250 m</code>; pressing <strong>Static</strong> again while active resets behind the tail.</li>
+          <li><strong>Lightweight rotating crash &amp; event log:</strong> Auto-rotates at <code>512 KB</code> (max <code>1 MB</code> total) in <code>%APPDATA%\dcs-better-camera\logs\app.log</code>, captures panics, UI errors, and a <code>2.5s</code> hang watchdog, and adds an <strong>Open log folder</strong> button in <strong>Setup → Advanced and diagnostics</strong>.</li>
+        </ul>
+        <h3>Fixes &amp; Improvements</h3>
+        <ul>
+          <li><strong>Fixed app hang / freeze on focus &amp; <kbd>Alt+O</kbd>:</strong> Switched <code>RuntimeState::input_manager</code> to <code>Arc&lt;InputManager&gt;</code>, moved <code>WindowEvent::Focused</code> and <code>broadcast_state()</code> off the main thread, cached the window handle, and skipped redundant <code>SetWindowPos</code> calls.</li>
+          <li><strong>Fixed Static camera zoom-in on open:</strong> Aligned fresh Static camera FOV with DCS’s default <code>78°</code> instead of <code>65°</code>.</li>
+          <li><strong>Red / Yellow / Green TrackIR indicator:</strong> Updated the title-bar and Compact View pill to show <em>TrackIR Active</em> (green), <em>TrackIR Paused</em> (yellow), or <em>TrackIR Off</em> (red) with hover tooltips.</li>
+          <li><strong>System tray checkmarks:</strong> Turned <em>Toggle TrackIR Hand-off</em> into a checkable <strong>TrackIR Hand-off (Pause)</strong> item and synced both tray checkmarks on the main thread.</li>
+          <li><strong>Fixed Settings checkbox alignment:</strong> Kept invert checkboxes directly beside their labels in both Mouse and Head tracking sections.</li>
+          <li><strong>Documentation:</strong> Added OpenTrack / TrackIR setup instructions and a use-at-your-own-risk disclaimer.</li>
+        </ul>
+      </article>
+
+      <article class="release">
+        <div class="release-head">
+          <h2>v1.0.5</h2>
         </div>
         <h3>Fixes</h3>
         <ul>
@@ -146,7 +168,7 @@
       </article>
 
       <footer class="doc-footer">
-        <span>CC BY-NC-SA 4.0</span>
+        <span>CC BY-NC-SA 4.0 · Use at your own risk</span>
         <span>
           <a href="../">Overview</a> ·
           <a href="../manual/">Manual</a> ·

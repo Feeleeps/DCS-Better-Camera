@@ -1,4 +1,5 @@
 pub mod clipboard;
+pub mod headtracker;
 pub mod input_manager;
 pub mod overlay_win32;
 pub mod smart_mouse;

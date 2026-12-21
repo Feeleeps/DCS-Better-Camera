@@ -82,6 +82,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onlyWhenDcsFocused: true,
   suppressBoundKeys: true,
   moveSpeed: 2.5,
+  moveSpeedExternal: 5.0,
+  moveSpeedStatic: 10.0,
   rotateSpeed: 65,
   zoomSpeed: 40,
   fastMultiplier: 3.5,
@@ -110,6 +112,18 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoCheckUpdates: true,
   customDcsPath: '',
   effects: { ...DEFAULT_CAMERA_EFFECTS },
+  headtracker: {
+    enabled: false,
+    port: 4242,
+    positionScale: 1.0,
+    rotationScale: 1.0,
+    invertYaw: false,
+    invertPitch: false,
+    invertRoll: false,
+    invertX: false,
+    invertY: false,
+    invertZ: false,
+  },
 };
 
 export const DEFAULT_KEYBINDS: KeybindMap = {

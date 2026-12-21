@@ -466,14 +466,35 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dcs-cam-store-test-{}", now_epoch_ms()));
         let mut store = ProfileStore::new(&dir);
         assert!(store.get_profiles().contains_key("FA-18C_hornet"));
-        let partial = serde_json::json!({ "moveSpeed": 4.0, "effects": { "turnLookAhead": 0.9 } });
+        let partial = serde_json::json!({
+            "moveSpeed": 4.0,
+            "moveSpeedExternal": 8.5,
+            "moveSpeedStatic": 22.0,
+            "effects": { "turnLookAhead": 0.9 }
+        });
         let updated = store.update_settings_partial(&partial);
         assert_eq!(updated.move_speed, 4.0);
+        assert_eq!(updated.move_speed_external, 8.5);
+        assert_eq!(updated.move_speed_static, 22.0);
+        assert_eq!(
+            updated.move_speed_for(CameraMode::Internal, crate::types::ExternalAttachMode::Rigid),
+            4.0
+        );
+        assert_eq!(
+            updated.move_speed_for(CameraMode::External, crate::types::ExternalAttachMode::Rigid),
+            8.5
+        );
+        assert_eq!(
+            updated.move_speed_for(CameraMode::External, crate::types::ExternalAttachMode::Free),
+            22.0
+        );
         assert_eq!(updated.effects.turn_look_ahead, 0.9);
         assert_eq!(updated.effects.g_force_movement, 0.55);
 
         let reloaded = ProfileStore::new(&dir);
         assert_eq!(reloaded.get_settings().move_speed, 4.0);
+        assert_eq!(reloaded.get_settings().move_speed_external, 8.5);
+        assert_eq!(reloaded.get_settings().move_speed_static, 22.0);
         let _ = fs::remove_dir_all(&dir);
     }
 

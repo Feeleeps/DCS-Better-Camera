@@ -13,6 +13,7 @@ import {
   DcsTelemetry,
   DcsWatcherStatus,
   ExternalAttachMode,
+  HeadtrackerStatus,
   InputBinding,
   InputStatus,
   InternalViewType,
@@ -51,6 +52,7 @@ interface AppStoreState {
   inputStatus: InputStatus;
   watcherStatus: DcsWatcherStatus;
   updateStatus: AppUpdateStatus;
+  headtrackerStatus: HeadtrackerStatus;
   overlayVisible: boolean;
   dcsClashes: DcsKeyClash[];
   recordingTarget: RecordingTarget | null;
@@ -122,6 +124,15 @@ export const useAppStore = create<AppStoreState>((set, get) => {
           },
         }
       : {}),
+    ...(base?.headtracker || next.headtracker
+      ? {
+          headtracker: {
+            ...(get().settings.headtracker ?? DEFAULT_SETTINGS.headtracker),
+            ...(base?.headtracker ?? {}),
+            ...(next.headtracker ?? {}),
+          },
+        }
+      : {}),
   });
 
   const flushPendingSettings = () => {
@@ -161,6 +172,12 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   },
   watcherStatus: createDefaultWatcherStatus(),
   updateStatus: createDefaultUpdateStatus(),
+  headtrackerStatus: {
+    enabled: DEFAULT_SETTINGS.headtracker.enabled,
+    receiving: false,
+    port: DEFAULT_SETTINGS.headtracker.port,
+    error: null,
+  },
   overlayVisible: false,
   dcsClashes: [],
   recordingTarget: null,
@@ -270,6 +287,17 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       }
     });
 
+    const pollHeadtracker = () => {
+      window.dcsCam
+        .getHeadtrackerStatus?.()
+        .then((headtrackerStatus) => {
+          set({ headtrackerStatus });
+        })
+        .catch(() => {});
+    };
+    pollHeadtracker();
+    const htPollId = setInterval(pollHeadtracker, 1000);
+
     return () => {
       unsubTelemetry();
       unsubActivePreset();
@@ -278,6 +306,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       unsubInput();
       unsubUpdate();
       unsubRec();
+      clearInterval(htPollId);
       if (settingsFlushTimer !== null) {
         clearTimeout(settingsFlushTimer);
         settingsFlushTimer = null;
@@ -471,18 +500,38 @@ export const useAppStore = create<AppStoreState>((set, get) => {
               },
             }
           : {}),
+        ...(partial.headtracker
+          ? {
+              headtracker: {
+                ...(prev.settings.headtracker ?? DEFAULT_SETTINGS.headtracker),
+                ...partial.headtracker,
+              },
+            }
+          : {}),
       },
     }));
+    const refreshHtIfNeeded = () => {
+      if (partial.headtracker) {
+        window.dcsCam
+          .getHeadtrackerStatus?.()
+          .then((headtrackerStatus) => set({ headtrackerStatus }))
+          .catch(() => {});
+      }
+    };
     const elapsed = Date.now() - lastSettingsFlushAt;
     if (pendingSettingsPartial === null && settingsFlushTimer === null && elapsed >= 75) {
       lastSettingsFlushAt = Date.now();
       await window.dcsCam.updateSettings(partial);
+      refreshHtIfNeeded();
       return;
     }
     pendingSettingsPartial = mergePartial(pendingSettingsPartial, partial);
     if (settingsFlushTimer === null) {
       const waitMs = Math.max(20, 75 - elapsed);
-      settingsFlushTimer = setTimeout(flushPendingSettings, waitMs);
+      settingsFlushTimer = setTimeout(() => {
+        flushPendingSettings();
+        refreshHtIfNeeded();
+      }, waitMs);
     }
   },
 

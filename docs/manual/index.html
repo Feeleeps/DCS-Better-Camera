@@ -37,7 +37,7 @@
         <img src="../assets/logo.svg" alt="DCS Better Camera logo" />
         <span>DCS Better Camera</span>
       </a>
-      <span class="version-text" data-version>v1.0.5</span>
+      <span class="version-text" data-version>v1.0.6</span>
       <nav class="topnav" aria-label="Site navigation">
         <a href="../">Overview</a>
         <a href="./" class="active">Manual</a>
@@ -89,6 +89,7 @@
         <div class="nav-group-title">Configuration</div>
         <a class="nav-link" href="#keybinds">Keybinds &amp; HOTAS</a>
         <a class="nav-link" href="#settings">Settings</a>
+        <a class="nav-link" href="#head-tracking">TrackIR &amp; OpenTrack</a>
         <a class="nav-link" href="#head-effects">Pilot Head Effects</a>
       </div>
 
@@ -107,7 +108,7 @@
           <h1>DCS Better Camera Manual</h1>
           <p>Custom cockpit and external camera manager for DCS World on Windows.</p>
           <div class="meta-row">
-            <span>Version <span data-version-raw>1.0.4</span></span>
+            <span>Version <span data-version-raw>1.0.6</span></span>
             <span>Windows 10 / 11</span>
             <span><a data-release-url href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest" target="_blank" rel="noopener noreferrer">Download latest release</a></span>
             <span><a href="https://github.com/Feeleeps/DCS-Better-Camera/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></span>
@@ -121,7 +122,7 @@
             Grab either build from the <a data-release-url href="https://github.com/Feeleeps/DCS-Better-Camera/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases page</a>:
           </p>
           <ul>
-            <li><strong><code data-installer-name>DCS-Better-Camera-Setup-1.0.4.exe</code></strong> — installs per-user and supports automatic in-app updates.</li>
+            <li><strong><code data-installer-name>DCS-Better-Camera-Setup-1.0.6.exe</code></strong> — installs per-user and supports automatic in-app updates.</li>
             <li><strong>Portable <code>.exe</code></strong> — standalone file; update notifications open the GitHub Releases page instead of self-updating.</li>
           </ul>
           <p>
@@ -129,6 +130,9 @@
           </p>
           <div class="note">
             <p>The app isn’t code-signed yet, so Windows SmartScreen will prompt on first launch. Click <strong>More info → Run anyway</strong>.</p>
+          </div>
+          <div class="note">
+            <p><strong>Disclaimer:</strong> DCS Better Camera is provided &ldquo;as is&rdquo;, without warranty of any kind. <strong>Use this software at your own risk</strong> — the author is not responsible for any issues, crashes, broken DCS files, lost keybinds or settings, or multiplayer Integrity Check problems caused by it.</p>
           </div>
           <p>
             Communication with the Lua script inside DCS uses localhost UDP ports <code>16901</code> (command TX) and <code>16902</code> (telemetry RX).
@@ -397,7 +401,9 @@
                 <tr><th>Setting</th><th>Default</th><th>Range</th></tr>
               </thead>
               <tbody>
-                <tr><td>Move speed</td><td><code>2.5 m/s</code></td><td><code>0.2</code> – <code>6 m/s</code></td></tr>
+                <tr><td>Move speed (Internal / cockpit)</td><td><code>2.5 m/s</code></td><td><code>0.1</code> – <code>6 m/s</code></td></tr>
+                <tr><td>Move speed (External)</td><td><code>5.0 m/s</code></td><td><code>0.5</code> – <code>20 m/s</code></td></tr>
+                <tr><td>Move speed (Static camera)</td><td><code>10.0 m/s</code></td><td><code>1</code> – <code>50 m/s</code></td></tr>
                 <tr><td>Look / roll speed</td><td><code>65 °/s</code></td><td><code>10</code> – <code>120 °/s</code></td></tr>
                 <tr><td>Zoom speed</td><td><code>40 °/s</code></td><td><code>5</code> – <code>80 °/s</code></td></tr>
                 <tr><td>Fast speed multiplier</td><td><code>3.5x</code></td><td><code>1.5x</code> – <code>5x</code></td></tr>
@@ -441,6 +447,48 @@
             <li><strong>Check for updates on launch</strong> (On) — checks GitHub Releases in the background.</li>
             <li><strong>HOTAS and controllers</strong> — lists detected joysticks/throttles and their device numbers.</li>
           </ul>
+        </section>
+
+        <!-- Head Tracking (OpenTrack / TrackIR) -->
+        <section class="doc-section" id="head-tracking">
+          <h2>TrackIR &amp; OpenTrack Head Tracking <a class="anchor-link" href="#head-tracking" aria-label="Copy link">#</a></h2>
+          <p>
+            Because DCS Better Camera controls the cockpit camera directly, running TrackIR straight into DCS fights over camera control. Instead, feed your head tracker through <strong>OpenTrack UDP</strong> so Better Camera layers head movement smoothly on top of <strong>Pilot</strong> views and automatically pauses it on <strong>Fixed panel</strong> and <strong>External</strong> views.
+          </p>
+          <ol class="setup-steps">
+            <li>
+              <strong>Configure OpenTrack output</strong><br />
+              In OpenTrack, keep your usual tracker input (including TrackIR / IR clip), and set <strong>Output</strong> to <strong>UDP over network</strong> pointing to IP <code>127.0.0.1</code> and port <code>4242</code>.
+            </li>
+            <li>
+              <strong>Disable direct TrackIR in DCS external views</strong><br />
+              In DCS <strong>Options → Misc</strong>, uncheck <strong>TrackIR for external views</strong> (and if DCS is still fighting cockpit views, unbind or pause direct TrackIR output to DCS so only OpenTrack UDP drives your head).
+            </li>
+            <li>
+              <strong>Enable in Better Camera</strong><br />
+              Open <strong>Settings → Head tracking (OpenTrack UDP)</strong>, tick <strong>Enable</strong>, and confirm the status dot turns green (<em>Receiving on UDP 4242</em>). Click <strong>Re-center</strong> whenever you want to zero your neutral head position.
+            </li>
+            <li>
+              <strong>Tune scale &amp; axis direction</strong><br />
+              Use <strong>Position scale</strong>, <strong>Rotation scale</strong>, and the six <strong>Invert</strong> checkboxes (yaw, pitch, roll, fwd/back, up/down, left/right) to match your seating setup.
+            </li>
+          </ol>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Title-bar indicator</th><th>Meaning</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Green</strong> — <em>TrackIR Active</em></td><td>OpenTrack UDP is enabled, receiving packets, and layering onto a Pilot view.</td></tr>
+                <tr><td><strong>Yellow</strong> — <em>TrackIR Paused</em></td><td>Manually paused / handed off (<kbd>Alt+T</kbd> or tray checkmark), or automatically paused on a Fixed panel, External, or native DCS view.</td></tr>
+                <tr><td><strong>Red</strong> — <em>TrackIR Off</em></td><td>Disabled in Settings, UDP bind error, or no OpenTrack packets arriving on the configured port.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Click the status pill in the title bar / Compact overlay, press <kbd>Alt+T</kbd>, or toggle <strong>TrackIR Hand-off (Pause)</strong> in the system tray anytime to pause head tracking or hand control back to DCS.
+          </p>
         </section>
 
         <!-- Pilot Head Effects -->
@@ -584,13 +632,13 @@
           <details class="troubleshoot-item">
             <summary>Using TrackIR or head tracking</summary>
             <div class="troubleshoot-body">
-              <p>Press <kbd>Alt+T</kbd> (or click <strong>Locked / TrackIR</strong> in the title bar / Compact overlay) to hand control back. You can also check <strong>Release to TrackIR on arrival</strong> on individual presets.</p>
+              <p>See <a href="#head-tracking">TrackIR &amp; OpenTrack Head Tracking</a>. Feed OpenTrack UDP to <code>127.0.0.1:4242</code>, enable <strong>Settings → Head tracking (OpenTrack UDP)</strong>, and press <kbd>Alt+T</kbd> (or click the status pill) to pause/resume anytime.</p>
             </div>
           </details>
         </section>
 
         <footer class="doc-footer">
-          <span>CC BY-NC-SA 4.0</span>
+          <span>CC BY-NC-SA 4.0 · Use at your own risk</span>
           <span>
             <a href="https://github.com/Feeleeps/DCS-Better-Camera" target="_blank" rel="noopener noreferrer">Repository</a> ·
             <a href="https://github.com/Feeleeps/DCS-Better-Camera/releases" target="_blank" rel="noopener noreferrer">Releases</a> ·

@@ -120,6 +120,8 @@ struct InputState {
     app_focused: bool,
     typing_in_input: bool,
     native_view_paused: bool,
+    active_mode: dcs_cam_core::types::CameraMode,
+    active_attach_mode: dcs_cam_core::types::ExternalAttachMode,
     status: InputStatus,
     sent_zero_last_tick: bool,
 }
@@ -453,7 +455,7 @@ pub struct InputManager {
     state: Arc<Mutex<InputState>>,
     hook_thread: Win32HookThread,
     running: Arc<AtomicBool>,
-    loop_thread: Option<JoinHandle<()>>,
+    loop_thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl InputManager {
@@ -482,6 +484,8 @@ impl InputManager {
             app_focused: false,
             typing_in_input: false,
             native_view_paused: false,
+            active_mode: dcs_cam_core::types::CameraMode::Internal,
+            active_attach_mode: dcs_cam_core::types::ExternalAttachMode::Rigid,
             status: InputStatus {
                 hooks_active: false,
                 dcs_focused: false,
@@ -515,7 +519,7 @@ impl InputManager {
             state,
             hook_thread,
             running,
-            loop_thread,
+            loop_thread: Mutex::new(loop_thread),
         }
     }
 
@@ -589,6 +593,18 @@ impl InputManager {
         self.hook_thread.set_external_view_active(active);
     }
 
+    pub fn set_active_camera(
+        &self,
+        mode: dcs_cam_core::types::CameraMode,
+        attach_mode: dcs_cam_core::types::ExternalAttachMode,
+    ) {
+        let mut s = self.state.lock().unwrap();
+        if s.active_mode != mode || s.active_attach_mode != attach_mode {
+            s.active_mode = mode;
+            s.active_attach_mode = attach_mode;
+        }
+    }
+
     pub fn start_recording(&self, target: RecordingTarget) {
         {
             let mut s = self.state.lock().unwrap();
@@ -639,10 +655,11 @@ impl InputManager {
         }
     }
 
-    pub fn stop(&mut self) {
+    pub fn stop(&self) {
         self.running.store(false, Ordering::Relaxed);
         self.hook_thread.stop();
-        if let Some(h) = self.loop_thread.take() {
+        let h = self.loop_thread.lock().ok().and_then(|mut g| g.take());
+        if let Some(h) = h {
             let _ = h.join();
         }
     }
@@ -1252,9 +1269,12 @@ fn tick_axis_loop<O: InputObserver>(state: &Arc<Mutex<InputState>>, observer: &O
                 vz -= 1.0;
             }
 
-            vx *= s.settings.move_speed * mult;
-            vy *= s.settings.move_speed * mult;
-            vz *= s.settings.move_speed * mult;
+            let move_speed = s
+                .settings
+                .move_speed_for(s.active_mode, s.active_attach_mode);
+            vx *= move_speed * mult;
+            vy *= move_speed * mult;
+            vz *= move_speed * mult;
 
             let mut dyaw = 0.0;
             let mut dpitch = 0.0;
@@ -1394,6 +1414,8 @@ mod tests {
             app_focused: true,
             typing_in_input: false,
             native_view_paused: false,
+            active_mode: dcs_cam_core::types::CameraMode::Internal,
+            active_attach_mode: dcs_cam_core::types::ExternalAttachMode::Rigid,
             status: InputStatus {
                 hooks_active: true,
                 dcs_focused: false,

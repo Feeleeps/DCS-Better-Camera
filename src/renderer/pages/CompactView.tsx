@@ -6,9 +6,10 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { DCS_NATIVE_VIEWS, getPresetInternalViewType } from '../../shared/defaults';
+import { DCS_NATIVE_VIEWS, DEFAULT_SETTINGS, getPresetInternalViewType } from '../../shared/defaults';
 import { getPresetBindings } from '../../shared/inputMatcher';
 import { CameraMode, CameraPreset } from '../../shared/types';
+import { getHeadtrackerIndicator } from '../utils/headtrackerIndicator';
 import { useAppStore } from '../store/useAppStore';
 
 export const CompactView: React.FC = () => {
@@ -17,6 +18,8 @@ export const CompactView: React.FC = () => {
     activeAircraftId,
     selectedPresetId,
     telemetry,
+    settings,
+    headtrackerStatus,
     activatePreset,
     captureAsNewPreset,
     dropStaticWorldCam,
@@ -46,6 +49,17 @@ export const CompactView: React.FC = () => {
     const id = telemetry.activePresetId ?? selectedPresetId;
     return presets.find((p) => p.id === id) ?? null;
   }, [presets, telemetry.activePresetId, selectedPresetId]);
+
+  const htIndicator = useMemo(
+    () =>
+      getHeadtrackerIndicator(
+        settings.headtracker ?? DEFAULT_SETTINGS.headtracker,
+        headtrackerStatus,
+        telemetry,
+        activePreset
+      ),
+    [settings.headtracker, headtrackerStatus, telemetry, activePreset]
+  );
 
   const isStaticWorldActive = Boolean(
     telemetry.overrideActive &&
@@ -125,7 +139,7 @@ export const CompactView: React.FC = () => {
 
           <button
             onClick={dropStaticWorldCam}
-            title="Drop temporary world camera above and behind the tail (not saved)"
+            title="Temporary static world camera. Recalls its last spot if within 250 m; press again while active to reset behind the tail."
             className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
               isStaticWorldActive
                 ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
@@ -160,14 +174,11 @@ export const CompactView: React.FC = () => {
 
           <button
             onClick={() => setHeadtrackerHandoff(!telemetry.headtrackerHandoff)}
-            title="Toggle TrackIR hand-off"
-            className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors duration-150 cursor-pointer ${
-              telemetry.headtrackerHandoff
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                : 'bg-[#19191B] text-[#85858B] border-[#EDEDED]/[0.08] hover:text-[#EDEDED]'
-            }`}
+            title={htIndicator.tooltip}
+            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors duration-150 cursor-pointer whitespace-nowrap ${htIndicator.pillClass}`}
           >
-            {telemetry.headtrackerHandoff ? 'TrackIR' : 'Locked'}
+            <span className={`w-1.5 h-1.5 rounded-full ${htIndicator.dotClass}`} />
+            {htIndicator.compactLabel}
           </button>
         </div>
 

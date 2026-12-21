@@ -1,7 +1,7 @@
 import React from 'react';
 import { Activity, Cpu, Download, ExternalLink, Gamepad2, Monitor, Mouse, RotateCcw, ShieldCheck, Sliders } from 'lucide-react';
-import { DEFAULT_CAMERA_EFFECTS } from '../../shared/defaults';
-import { CameraEffectsSettings } from '../../shared/types';
+import { DEFAULT_CAMERA_EFFECTS, DEFAULT_SETTINGS } from '../../shared/defaults';
+import { CameraEffectsSettings, HeadtrackerSettings } from '../../shared/types';
 import {
   describeScale,
   INERTIA_LABELS,
@@ -16,6 +16,7 @@ const EFFECT_INTENSITY_LABELS = ['Off', 'Subtle', 'Realistic', 'Pronounced', 'St
 export const SettingsPage: React.FC = () => {
   const {
     settings,
+    headtrackerStatus: htStatus,
     inputStatus,
     watcherStatus,
     updateStatus,
@@ -27,6 +28,16 @@ export const SettingsPage: React.FC = () => {
   } = useAppStore();
 
   const effects = settings.effects ?? DEFAULT_CAMERA_EFFECTS;
+  const headtracker = settings.headtracker ?? DEFAULT_SETTINGS.headtracker;
+
+  const updateHeadtracker = (patch: Partial<HeadtrackerSettings>) => {
+    updateSettings({
+      headtracker: {
+        ...headtracker,
+        ...patch,
+      },
+    });
+  };
   const updateEffect = (patch: Partial<CameraEffectsSettings>) => {
     updateSettings({
       effects: {
@@ -49,10 +60,32 @@ export const SettingsPage: React.FC = () => {
             [
               {
                 key: 'moveSpeed',
-                label: 'Move speed',
-                min: 0.2,
+                label: 'Move speed (Internal / cockpit)',
+                min: 0.1,
                 max: 6,
                 step: 0.1,
+                unit: 'm/s',
+                low: 'Slow',
+                high: 'Fast',
+                labels: SPEED_LABELS,
+              },
+              {
+                key: 'moveSpeedExternal',
+                label: 'Move speed (External)',
+                min: 0.5,
+                max: 20,
+                step: 0.25,
+                unit: 'm/s',
+                low: 'Slow',
+                high: 'Fast',
+                labels: SPEED_LABELS,
+              },
+              {
+                key: 'moveSpeedStatic',
+                label: 'Move speed (Static camera)',
+                min: 1,
+                max: 50,
+                step: 0.5,
                 unit: 'm/s',
                 low: 'Slow',
                 high: 'Fast',
@@ -340,39 +373,39 @@ export const SettingsPage: React.FC = () => {
             )}
           </div>
 
-          <div className="pt-3 border-t border-[#EDEDED]/[0.08] grid grid-cols-3 gap-3">
-            <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
-              <span>Invert mouse X</span>
+          <div className="pt-3 border-t border-[#EDEDED]/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2.5">
+            <label className="flex items-center gap-2 text-xs text-[#A1A1A6] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={settings.invertMouseX}
                 onChange={(e) =>
                   updateSettings({ invertMouseX: e.target.checked })
                 }
-                className="accent-sky-400 cursor-pointer"
+                className="accent-sky-400 cursor-pointer shrink-0"
               />
+              <span>Invert mouse X</span>
             </label>
-            <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
-              <span>Invert mouse Y</span>
+            <label className="flex items-center gap-2 text-xs text-[#A1A1A6] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={settings.invertMouseY}
                 onChange={(e) =>
                   updateSettings({ invertMouseY: e.target.checked })
                 }
-                className="accent-sky-400 cursor-pointer"
+                className="accent-sky-400 cursor-pointer shrink-0"
               />
+              <span>Invert mouse Y</span>
             </label>
-            <label className="flex items-center justify-between text-xs text-[#A1A1A6] cursor-pointer">
-              <span>Invert zoom scroll</span>
+            <label className="flex items-center gap-2 text-xs text-[#A1A1A6] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={settings.invertWheelZoom}
                 onChange={(e) =>
                   updateSettings({ invertWheelZoom: e.target.checked })
                 }
-                className="accent-sky-400 cursor-pointer"
+                className="accent-sky-400 cursor-pointer shrink-0"
               />
+              <span>Invert zoom scroll</span>
             </label>
           </div>
 
@@ -392,6 +425,150 @@ export const SettingsPage: React.FC = () => {
               className="accent-sky-400 cursor-pointer shrink-0"
             />
           </label>
+        </section>
+
+        {/* Head Tracking (OpenTrack UDP) */}
+        <section className="bg-[#19191B] border border-[#EDEDED]/[0.08] rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+              <Gamepad2 className="w-4 h-4 text-[#A1A1A6]" strokeWidth={1.5} />
+              Head tracking (OpenTrack UDP)
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[#A1A1A6] cursor-pointer">
+              <span>Enable</span>
+              <input
+                type="checkbox"
+                checked={headtracker.enabled}
+                onChange={(e) => updateHeadtracker({ enabled: e.target.checked })}
+                className="accent-sky-400 cursor-pointer"
+              />
+            </label>
+          </div>
+          <p className="text-[11px] text-[#85858B] leading-relaxed">
+            In OpenTrack, set <strong className="text-[#EDEDED] font-medium">Output</strong> to{' '}
+            <strong className="text-[#EDEDED] font-medium">UDP over network</strong> (IP{' '}
+            <code className="font-mono-tabular text-[#EDEDED]">127.0.0.1</code>, port{' '}
+            <code className="font-mono-tabular text-[#EDEDED]">{headtracker.port}</code>).
+            Better Camera layers your head movement on top of <strong className="text-[#EDEDED] font-medium">Pilot</strong> views and automatically pauses it on <strong className="text-[#EDEDED] font-medium">Fixed panel</strong> and <strong className="text-[#EDEDED] font-medium">External</strong> views.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-[#A1A1A6]">
+                <span>UDP port</span>
+                <input
+                  type="number"
+                  min={1024}
+                  max={65535}
+                  value={headtracker.port}
+                  onChange={(e) => {
+                    const p = parseInt(e.target.value, 10);
+                    if (Number.isFinite(p) && p >= 1024 && p <= 65535) {
+                      updateHeadtracker({ port: p });
+                    }
+                  }}
+                  className="w-20 bg-[#141415] border border-[#EDEDED]/[0.08] rounded-lg px-2 py-1 text-xs font-mono-tabular text-[#EDEDED] focus:outline-none focus:border-[#EDEDED]/[0.24]"
+                />
+              </label>
+              <span className="flex items-center gap-1.5 text-[11px] font-mono-tabular text-[#A1A1A6]">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    !headtracker.enabled
+                      ? 'bg-[#52525B]'
+                      : htStatus.error
+                        ? 'bg-[#E5484D]'
+                        : htStatus.receiving
+                          ? 'bg-[#4CC38A]'
+                          : 'bg-[#F59E0B]'
+                  }`}
+                />
+                {!headtracker.enabled
+                  ? 'Disabled'
+                  : htStatus.error
+                    ? htStatus.error
+                    : htStatus.receiving
+                      ? `Receiving on UDP ${htStatus.port}`
+                      : `Waiting on UDP ${htStatus.port}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.dcsCam.recenterHeadtracker()}
+              disabled={!headtracker.enabled}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#232325] hover:bg-[#2C2C30] border border-[#EDEDED]/[0.1] text-xs font-medium text-[#EDEDED] transition-colors duration-150 cursor-pointer disabled:opacity-45"
+            >
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Re-center
+            </button>
+          </div>
+
+          <div className={`space-y-3 ${headtracker.enabled ? '' : 'opacity-45 pointer-events-none'}`}>
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs">
+                <span className="text-[#A1A1A6]">Position scale</span>
+                <span className="font-mono-tabular text-[#EDEDED]">
+                  {Math.round(headtracker.positionScale * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2.0}
+                step={0.05}
+                value={headtracker.positionScale}
+                onChange={(e) =>
+                  updateHeadtracker({ positionScale: parseFloat(e.target.value) })
+                }
+                className="w-full accent-sky-400 h-1.5 bg-[#232325] rounded-lg cursor-pointer"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs">
+                <span className="text-[#A1A1A6]">Rotation scale</span>
+                <span className="font-mono-tabular text-[#EDEDED]">
+                  {Math.round(headtracker.rotationScale * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2.0}
+                step={0.05}
+                value={headtracker.rotationScale}
+                onChange={(e) =>
+                  updateHeadtracker({ rotationScale: parseFloat(e.target.value) })
+                }
+                className="w-full accent-sky-400 h-1.5 bg-[#232325] rounded-lg cursor-pointer"
+              />
+            </div>
+
+            <div className="pt-2 border-t border-[#EDEDED]/[0.08] grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2.5">
+              {(
+                [
+                  { key: 'invertYaw', label: 'Invert yaw' },
+                  { key: 'invertPitch', label: 'Invert pitch' },
+                  { key: 'invertRoll', label: 'Invert roll' },
+                  { key: 'invertX', label: 'Invert fwd/back' },
+                  { key: 'invertY', label: 'Invert up/down' },
+                  { key: 'invertZ', label: 'Invert left/right' },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.key}
+                  className="flex items-center gap-2 text-xs text-[#A1A1A6] cursor-pointer whitespace-nowrap"
+                >
+                  <input
+                    type="checkbox"
+                    checked={headtracker[item.key]}
+                    onChange={(e) => updateHeadtracker({ [item.key]: e.target.checked })}
+                    className="accent-sky-400 cursor-pointer shrink-0"
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
         </section>
 
         {/* In-Sim Behavior */}
